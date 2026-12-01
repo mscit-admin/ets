@@ -121,6 +121,7 @@ function Sidebar({ open, onClose }) {
           <div className="side-label">{t('nav_tracker')}</div>
           {link('/', 'home', t('nav_home'), true, 'hb_nav_home')}
           {link('/status', 'pulse', t('nav_status'), false, 'hb_nav_status')}
+          {can('prj_view') && link('/phases', 'flag', t('nav_phases'), false, 'hb_nav_phases2')}
           {link('/weights', 'scale', t('nav_weights'), false, 'hb_nav_weights')}
           {link('/schedule', 'curve', t('nav_schedule'), false, 'hb_nav_schedule')}
           <NavLink to="/imports" className={({ isActive }) => 'side-link' + (isActive ? ' active' : '')} data-help="hb_nav_imports">

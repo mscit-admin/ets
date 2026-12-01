@@ -18,6 +18,7 @@ const Weights = lazy(() => import('./pages/Weights.jsx'));
 const Reports = lazy(() => import('./pages/Reports.jsx'));
 const Schedule = lazy(() => import('./pages/Schedule.jsx'));
 const ProjectStatus = lazy(() => import('./pages/ProjectStatus.jsx'));
+const ProjectPhases = lazy(() => import('./pages/ProjectPhases.jsx'));
 const Search = lazy(() => import('./pages/Search.jsx'));
 const UserList = lazy(() => import('./pages/Users.jsx').then(m => ({ default: m.UserList })));
 const UserForm = lazy(() => import('./pages/Users.jsx').then(m => ({ default: m.UserForm })));
@@ -77,6 +78,7 @@ export default function App() {
             <Route path="reports/:dept" element={<Reports />} />
             <Route path="schedule" element={<Schedule />} />
             <Route path="status" element={<ProjectStatus />} />
+            <Route path="phases" element={<Guard perm="prj_view"><ProjectPhases /></Guard>} />
             <Route path="search" element={<Search />} />
             <Route path="imports" element={<ImportList />} />
             <Route path="approvals" element={<Approvals />} />
