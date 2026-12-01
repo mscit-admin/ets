@@ -63,6 +63,61 @@ test('validateProjectPhases rejects bad input', () => {
 });
 
 // ---------------------------------------------------------------------------
+// sub-items: derived phase weight / weighted-average pct, validation, progress apply
+// ---------------------------------------------------------------------------
+import { applyPhaseProgress, phaseEffective } from '../src/services/project-phases.js';
+
+test('a phase with items derives its weight (Σ) and weighted-average pct', () => {
+  const phases = validateProjectPhases([
+    { key: 'a', name_ar: 'أ', auto: false, items: [
+      { key: 'i1', name_ar: 'x', weight: 1, pct: 100 },
+      { key: 'i2', name_ar: 'y', weight: 2, pct: 40 }] },
+    { key: 'dev', name_ar: 'تطوير', auto: true, weight: 3 },
+    { key: 's', name_ar: 'بسيط', auto: false, weight: 1, pct: 50 },
+  ]);
+  assert.equal(phases[0].weight, 3);                           // 1 + 2
+  assert.equal(phases[0].items.length, 2);
+  const r = projectProgress(phases, 80);
+  assert.ok(Math.abs(r.phases[0].effective_pct - 60) < 1e-9); // (1·100 + 2·40)/3
+  assert.equal(r.phases[1].effective_pct, 80);                // auto → system %
+  assert.equal(r.total_weight, 7);                            // 3 + 3 + 1
+  assert.ok(Math.abs(r.pct - (3 * 60 + 3 * 80 + 1 * 50) / 7) < 1e-9);
+  // per-item contribution sums to the phase contribution
+  const a = r.phases[0];
+  assert.ok(Math.abs(a.items.reduce((s, it) => s + it.contribution, 0) - a.contribution) < 1e-9);
+});
+
+test('validateProjectPhases validates and rejects bad sub-items', () => {
+  const reject = v => assert.throws(() => validateProjectPhases(v), e => e.status === 400 && e.code === 'invalid_value');
+  const withItems = items => [{ key: 'a', name_ar: 'أ', auto: false, items }];
+  // valid
+  assert.doesNotThrow(() => validateProjectPhases(withItems([{ key: 'i1', name_ar: 'x', weight: 1, pct: 50 }])));
+  reject(withItems([{ key: 'i1', name_ar: 'x', weight: 1, pct: 50 }, { key: 'i1', name_ar: 'y', weight: 1, pct: 0 }])); // dup item key
+  reject(withItems([{ key: 'Bad Key', name_ar: 'x', weight: 1, pct: 0 }]));   // item key not a slug
+  reject(withItems([{ key: 'i1', name_ar: '   ', weight: 1, pct: 0 }]));      // empty item name_ar
+  reject(withItems([{ key: 'i1', name_ar: 'x', weight: -1, pct: 0 }]));       // negative item weight
+  reject(withItems([{ key: 'i1', name_ar: 'x', weight: 1, pct: 150 }]));      // item pct out of range
+  reject([{ key: 'a', name_ar: 'أ', auto: true, weight: 1, items: [{ key: 'i', name_ar: 'x', weight: 1, pct: 0 }] }]); // auto may not have items
+  reject(withItems([{ key: 'i', name_ar: 'x', weight: 0, pct: 0 }]));         // Σ effective weight 0
+});
+
+test('applyPhaseProgress changes only pct, never structure/weights/names', () => {
+  const phases = validateProjectPhases([
+    { key: 'a', name_ar: 'أ', auto: false, items: [{ key: 'i1', name_ar: 'x', weight: 2, pct: 0 }] },
+    { key: 's', name_ar: 'بسيط', auto: false, weight: 1, pct: 0 },
+    { key: 'dev', name_ar: 'ت', auto: true, weight: 1 },
+  ]);
+  const next = applyPhaseProgress(phases, { a: { items: { i1: 75 } }, s: { pct: 30 }, dev: { pct: 99 }, ghost: { pct: 10 } });
+  assert.equal(next[0].items[0].pct, 75);
+  assert.equal(next[0].items[0].name_ar, 'x');     // name kept
+  assert.equal(next[0].items[0].weight, 2);        // weight kept
+  assert.equal(next[1].pct, 30);                   // simple phase pct updated
+  assert.equal(next[2].pct, 0);                    // auto phase pct NOT changed by progress
+  assert.throws(() => applyPhaseProgress(phases, { a: { items: { i1: 150 } } }), e => e.code === 'invalid_value'); // clamp
+  assert.equal(phaseEffective(next[0]).weight, 2); // helper sanity
+});
+
+// ---------------------------------------------------------------------------
 // HTTP: permission guard + summary gating (needs the test database)
 // ---------------------------------------------------------------------------
 const url = process.env.TEST_DATABASE_URL;
@@ -130,7 +185,7 @@ test('GET/PUT project-phases: cfg OR apv_final allowed, neither gets 403', { ski
     const c = await as(u);
     const g = await c.get('/tracker/project-phases');
     assert.equal(g.status, 200, u);
-    assert.ok(Array.isArray(g.data.phases) && g.data.phases.length === 5, u);     // the seeded default
+    assert.ok(Array.isArray(g.data.phases) && g.data.phases.length === 6, u);     // the seeded default
     assert.equal(typeof g.data.system_pct, 'number', u);
     assert.equal(typeof g.data.pct, 'number', u);
     assert.equal(typeof g.data.total_weight, 'number', u);
@@ -190,5 +245,57 @@ test('F3: without erp_view the system-wheel figures are withheld, structure kept
     }
   } finally {
     await pool.query(`DELETE FROM user_permissions WHERE user_id=$1 AND permission='erp_view'`, [ids.obsu]);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// HTTP: the project-phases data-entry screen (/phases) — prj_view to read, prj_edit to enter sub-item progress
+// ---------------------------------------------------------------------------
+const struct = () => ({ phases: [
+  { key: 'a', name_ar: 'أ', name_en: '', icon: '', auto: false, items: [
+    { key: 'i1', name_ar: 'x', name_en: '', weight: 1, pct: 0 },
+    { key: 'i2', name_ar: 'y', name_en: '', weight: 1, pct: 0 }] },
+  { key: 'dev', name_ar: 'ت', name_en: '', icon: '', auto: true, weight: 1, pct: 0 },
+] });
+
+test('GET /tracker/phases requires prj_view and reports the edit flag', { skip }, async () => {
+  const root = await as('root');
+  assert.equal((await root.put('/tracker/project-phases', struct())).status, 200);
+  const g = await root.get('/tracker/phases');
+  assert.equal(g.status, 200);
+  assert.deepEqual(g.data.can, { view: true, edit: true });
+  assert.ok(g.data.phases.find(p => p.key === 'a').items.length === 2);
+  // obsu has neither prj_view nor prj_edit
+  const obs = await as('obsu');
+  assert.equal((await obs.get('/tracker/phases')).status, 403);
+  assert.equal((await obs.put('/tracker/phases/progress', { progress: {} })).status, 403);
+});
+
+test('PUT /tracker/phases/progress sets sub-item pct only (prj_edit), recomputes, keeps structure', { skip }, async () => {
+  const root = await as('root');
+  assert.equal((await root.put('/tracker/project-phases', struct())).status, 200);
+  const r = await root.put('/tracker/phases/progress', { progress: { a: { items: { i1: 100 } } } });
+  assert.equal(r.status, 200);
+  const a = r.data.phases.find(p => p.key === 'a');
+  assert.equal(a.items.find(x => x.key === 'i1').pct, 100);
+  assert.equal(a.items.find(x => x.key === 'i2').pct, 0);
+  assert.equal(a.effective_pct, 50);                       // (1·100 + 1·0)/2
+  assert.equal(a.items.find(x => x.key === 'i1').name_ar, 'x');   // names/weights untouched
+  assert.equal(a.weight, 2);
+  // out-of-range pct is refused
+  assert.equal((await root.put('/tracker/phases/progress', { progress: { a: { items: { i1: 150 } } } })).status, 400);
+});
+
+test('prj_view without prj_edit may read /phases but not write progress', { skip }, async () => {
+  await pool.query(`INSERT INTO user_permissions(user_id,permission,granted) VALUES ($1,'prj_view',true)
+    ON CONFLICT (user_id,permission) DO UPDATE SET granted=true`, [ids.obsu]);
+  try {
+    const obs = await as('obsu');
+    const g = await obs.get('/tracker/phases');
+    assert.equal(g.status, 200);
+    assert.deepEqual(g.data.can, { view: true, edit: false });
+    assert.equal((await obs.put('/tracker/phases/progress', { progress: {} })).status, 403);
+  } finally {
+    await pool.query(`DELETE FROM user_permissions WHERE user_id=$1 AND permission='prj_view'`, [ids.obsu]);
   }
 });

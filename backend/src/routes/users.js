@@ -22,7 +22,9 @@ const r = Router();
 r.use(requireAuth, requirePerm('usr'), requireAdmin);
 
 // erp_view / prj_view (migration 036): may see the system-modules wheel / the project-phases wheel on the dashboard.
-const PERMISSIONS = ['pct', 'wgt', 'tst', 'tog', 'ren', 'mov', 'sch', 'rep', 'exp', 'imp', 'usr', 'log', 'cfg', 'str', 'apv_dept', 'apv_final', 'msg', 'erp_view', 'prj_view'];
+// prj_edit (migration 040): may enter the per-sub-item completion on the project-phases screen (/phases). Editing the
+// phases STRUCTURE (names, weights, sub-items, the auto link) stays with cfg|apv_final on the settings editor.
+const PERMISSIONS = ['pct', 'wgt', 'tst', 'tog', 'ren', 'mov', 'sch', 'rep', 'exp', 'imp', 'usr', 'log', 'cfg', 'str', 'apv_dept', 'apv_final', 'msg', 'erp_view', 'prj_view', 'prj_edit'];
 
 // Never includes secrets (password hash, TOTP secret), so rows can be returned as-is.
 const USER_COLS = `u.id, u.username, u.full_name, u.email, u.role_id, u.language, u.is_active, u.must_change_password,
