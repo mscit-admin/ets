@@ -30,6 +30,42 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
+## [1.12.77] — 2026-12-01 — Project phases: sub-items + data-entry screen / بنود فرعية لمراحل المشروع وشاشة إدخال
+
+### Added
+
+- **Project phases now break into sub-items.** Each delivery phase can carry sub-items, each with its own weight and
+  completion %. A phase's weight is the **sum of its sub-items' weights** and its completion is their **weighted
+  average**; the overall project % is the weight-weighted average of the phases. Adding a phase or a sub-item
+  automatically reshapes the model (the total weight and every contribution recompute).
+- **Frontend — Settings → «مراحل المشروع»**: the editor is now a tree (like «إدارة الهيكلة»): phases with
+  add/edit/delete, each expandable to manage its sub-items via dialogs; the derived phase weight and the live roll-up
+  are shown. Editing the structure (names, weights, sub-items, the auto link) stays with `cfg` | `apv_final`.
+- **Frontend — new «مراحل المشروع» screen** (`/phases`, sidebar): a data-entry screen for entering each sub-item's
+  completion %, with the weighted roll-up shown live. Gated by `prj_view`; the % inputs are enabled only with the new
+  `prj_edit` permission (read-only otherwise).
+- **Backend**: `GET /api/tracker/phases` (view, `prj_view`) and `PUT /api/tracker/phases/progress` (enter sub-item
+  completion, `prj_edit`) — separate from the structure editor so a data-entry role needs only `prj_edit`. The
+  `project.phases` model and `services/project-phases.js` gained the sub-item maths, `phaseEffective()` and a
+  pct-only `applyPhaseProgress()`.
+
+### Security
+
+- **New permission `prj_edit`** — may enter the per-sub-item completion on the project-phases screen. Granted by
+  default to the roles that already hold `prj_view` (project managers / administrators, i.e. `cfg` | `apv_final`);
+  administrators can grant it to data-entry roles. Migration `040` is additive (a set-union grant); seed roles match.
+
+### Upgrade notes
+
+- **Database**: run migrations (`update.sh` applies `040_project_phases_edit.sql` automatically) — additive only, no
+  destructive change. **Backward-compatible / rollback-safe**: a phase with sub-items stores a derived weight+pct, so
+  an older build still computes the project % correctly; rolling the app back needs no down-migration.
+- Existing `project.phases` data is untouched (phases without sub-items keep working as before); the richer 6-phase
+  default with sub-items applies to fresh installs only.
+- Grant `prj_edit` to any additional data-entry roles/users from Settings → Users/roles if they should enter progress.
+
+---
+
 ## [1.12.76] — 2026-11-19 — Help assistant wears a branded robe / المساعد يرتدي رداءً يحمل الشعار
 
 ### Changed
@@ -3817,7 +3853,8 @@ was built in one commit (`8119253`).
 
 <!-- No git tags exist yet, so the links compare the commit that completed each release. Once tags are created
      (v1.7.0 …), replace the hashes with the tags. -->
-[Unreleased]: https://github.com/mscit-admin/ets/compare/1f6a7b8...HEAD
+[Unreleased]: https://github.com/mscit-admin/ets/compare/RELHASH...HEAD
+[1.12.77]: https://github.com/mscit-admin/ets/compare/1f6a7b8...RELHASH
 [1.12.76]: https://github.com/mscit-admin/ets/compare/2907a4a...1f6a7b8
 [1.12.75]: https://github.com/mscit-admin/ets/compare/728c71d...2907a4a
 [1.12.74]: https://github.com/mscit-admin/ets/compare/221d587...728c71d
