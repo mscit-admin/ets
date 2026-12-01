@@ -27,7 +27,7 @@ import { DATE, fitTimeline, saveSchedule } from '../services/schedule.js';
 import { getApp, summaryData, departmentData, applicationData, weightsData, reportsData, scheduleData, projectStatusData, projectPhasesData }
   from '../services/tracker-data.js';
 import { getSetting } from '../services/settings.js';
-import { validateProjectPhases } from '../services/project-phases.js';
+import { validateProjectPhases, applyPhaseProgress } from '../services/project-phases.js';
 import { structureData, createDepartment, updateDepartment, archiveDepartment, restoreDepartment,
   createApplication, updateApplication, archiveApplication, restoreApplication } from '../services/structure.js';
 
@@ -65,6 +65,34 @@ r.put('/project-phases', async (req, res) => {
   invalidateSettings();
   publishChange();                 // the dashboard's project chart updates live for everyone who can see it
   res.json(await projectPhasesData(req.user));
+});
+
+// ---- project phases data-entry screen (/phases): view with prj_view, enter per-sub-item completion with prj_edit ----
+// Separate from the structure editor above: this screen only sets the completion % of sub-items (and of a simple,
+// item-less phase), never the names, weights, sub-items or the auto link. So a data-entry role can be given prj_edit
+// without the far wider cfg | apv_final that reshapes the whole model.
+r.get('/phases', async (req, res) => {
+  if (!hasPerm(req.user, 'prj_view')) throw new HttpError(403, 'forbidden', { permission: 'prj_view' });
+  const data = await projectPhasesData(req.user);
+  res.json({ ...data, can: { view: true, edit: hasPerm(req.user, 'prj_edit') } });
+});
+
+r.put('/phases/progress', async (req, res) => {
+  if (!hasPerm(req.user, 'prj_edit')) throw new HttpError(403, 'forbidden', { permission: 'prj_edit' });
+  const current = (await getSetting('project.phases')) || [];
+  // apply the pct-only updates, then run the SAME structural validator so a malformed body can never corrupt the model
+  const next = validateProjectPhases(applyPhaseProgress(current, req.body?.progress));
+  await tx(async c => {
+    await c.query(`INSERT INTO settings(key,value,updated_by) VALUES ('project.phases',$1,$2)
+      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=EXCLUDED.updated_by`,
+    [JSON.stringify(next), req.user.id]);
+    await logAudit(req, { db: c, action: 'project_phases_progress', entity: 'settings', entityId: 'project.phases',
+      oldValue: { phases: current }, newValue: { phases: next } });
+  });
+  invalidateSettings();
+  publishChange();
+  const data = await projectPhasesData(req.user);
+  res.json({ ...data, can: { view: true, edit: true } });
 });
 
 r.get('/departments/:id', async (req, res) => res.json(await departmentData(req.user, req.params.id)));
