@@ -1075,7 +1075,7 @@ export const messages = {
     perm_apv_final: 'الاعتماد النهائي (مدير المشروع / الفني)',
     perm_msg: 'إرسال الرسائل',
     perm_erp_view: 'عرض عجلة وحدات النظام',
-    perm_prj_view: 'عرض عجلة إنجاز المشروع',
+    perm_prj_view: 'عرض مراحل المشروع وعجلة الإنجاز',
     perm_prj_edit: 'تعديل نِسب مراحل المشروع',
     // in-app messaging (1.12.26)
     nav_messages: 'الرسائل',
@@ -3221,7 +3221,7 @@ export const messages = {
     perm_apv_final: 'Final approval (project / technical manager)',
     perm_msg: 'Send messages',
     perm_erp_view: 'View system modules chart',
-    perm_prj_view: 'View project progress chart',
+    perm_prj_view: 'View project phases & progress chart',
     perm_prj_edit: 'Edit project-phase progress',
     // in-app messaging (1.12.26)
     nav_messages: 'Messages',
