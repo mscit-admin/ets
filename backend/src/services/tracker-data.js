@@ -19,7 +19,7 @@ import { movesOf } from './move.js';
 import { appMovesOf } from './app-move.js';
 import { recentSnapshots } from './snapshots.js';
 import { scheduleJson } from './schedule.js';
-import { projectProgress } from './project-phases.js';
+import { projectProgress, projectPhasesStatus } from './project-phases.js';
 import { HttpError, notFound } from '../utils/http.js';
 
 // Everything the user may see, plus the computed percentages.
@@ -267,10 +267,21 @@ export async function projectStatusData(user) {
   const mine = id => visibleApps.has(id);
   const pend = (rows, ok) => rows.filter(x => user.fullScope || ok(x)).reduce((a, x) => a + x.n, 0);
   const tracks = v.reports.filter(x => !v.departments.find(d => d.id === v.apps.find(a => a.id === x.app_id)?.department_id)?.is_base);
+  // Project-phases roll-up + live risk alerts for the status screen — only for a reader who may see the project model
+  // (prj_view), the same gate as the dashboard project wheel. Stale-days comes from when project.phases last changed.
+  const seesPrj = hasPerm(user, 'prj_view');
+  let project_phases;
+  if (seesPrj) {
+    const upd = (await query(`SELECT updated_at FROM settings WHERE key='project.phases'`)).rows[0]?.updated_at;
+    const staleDays = upd ? Math.floor((Date.now() - new Date(upd).getTime()) / 86400000) : null;
+    project_phases = projectPhasesStatus(v.settings['project.phases'] || [], v.calc.total.pct,
+      { gap: +v.settings['notify.phase_gap'] || 20, stale: +v.settings['notify.phase_stale_days'] || 14, staleDays });
+  }
   return {
     schedule: scheduleJson(s),
     today: new Date().toISOString().slice(0, 10),
     total: v.calc.total,
+    ...(seesPrj ? { project_phases } : {}),
     departments: depts.map(d => ({ id: d.id, name_ar: d.name_ar, name_en: d.name_en, color: d.color, emblem: d.emblem,
       pct: d.pct, weight: d.weight, apps: d.apps })),
     // functions / done / in_progress / not_started: function items; notes, tests and the flags: every counted item;
@@ -290,6 +301,6 @@ export async function projectStatusData(user) {
     trend, dept_trend: deptTrend,
     // department status thresholds (Settings → Notifications), used by the status page and the plan alerts alike
     health_gaps: { riskGap: +v.settings['notify.dept_risk_gap'] || 5, delayGap: +v.settings['notify.dept_delay_gap'] || 15 },
-    can: { timeline: hasPerm(user, 'cfg') && !!user.fullScope, sch: hasPerm(user, 'sch') && !!user.fullScope },
+    can: { timeline: hasPerm(user, 'cfg') && !!user.fullScope, sch: hasPerm(user, 'sch') && !!user.fullScope, prj_view: seesPrj },
   };
 }

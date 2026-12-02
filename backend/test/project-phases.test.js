@@ -65,7 +65,7 @@ test('validateProjectPhases rejects bad input', () => {
 // ---------------------------------------------------------------------------
 // sub-items: derived phase weight / weighted-average pct, validation, progress apply
 // ---------------------------------------------------------------------------
-import { applyPhaseProgress, applyPhaseWeights, phaseEffective } from '../src/services/project-phases.js';
+import { applyPhaseProgress, applyPhaseWeights, phaseEffective, projectPhasesStatus } from '../src/services/project-phases.js';
 
 test('a phase carries its own weight (independent of item count) and averages its items', () => {
   const phases = validateProjectPhases([
@@ -138,6 +138,42 @@ test('applyPhaseWeights changes only the per-phase weight, never structure/pct/i
   assert.equal(r.total_weight, 61);                // 25 + 1 + 35
   assert.throws(() => applyPhaseWeights(phases, { a: -1 }), e => e.code === 'invalid_value');  // negative
   assert.throws(() => applyPhaseWeights(phases, { a: 'x' }), e => e.code === 'invalid_value'); // non-numeric
+});
+
+test('projectPhasesStatus: done/stuck counts, critical phase, and live risk alerts', () => {
+  const phases = validateProjectPhases([
+    { key: 'a', name_ar: 'أ', auto: false, weight: 25, items: [
+      { key: 'i1', name_ar: 'x', pct: 100 },
+      { key: 'i2', name_ar: 'y', pct: 0 },       // stuck: the phase is under way but this item is at 0
+      { key: 'i3', name_ar: 'z', pct: 50 }] },
+    { key: 'dev', name_ar: 'تطوير', auto: true, weight: 35 },   // takes the system %
+    { key: 'b', name_ar: 'ب', auto: false, weight: 5, items: [{ key: 'j1', name_ar: 'w', pct: 0 }] }, // 0% → not started
+  ]);
+  const r = projectPhasesStatus(phases, 90, { gap: 20, stale: 14, staleDays: 20 });
+  const a = r.phases.find(p => p.key === 'a');
+  assert.equal(a.items_total, 3);
+  assert.equal(a.items_done, 1);                 // only i1
+  assert.equal(a.items_stuck, 1);                // i2 (phase pct = 50, started)
+  assert.equal(r.phases.find(p => p.key === 'b').items_stuck, 0);   // phase at 0% → not "started", nothing stuck
+  // critical = largest weight·(100−pct): a 25·50=1250 > b 5·100=500 > dev 35·10=350
+  assert.equal(r.critical, 'a');
+  const keys = r.alerts.map(x => x.key);
+  assert.ok(keys.includes('pa_stuck_items'));
+  assert.ok(keys.includes('pa_stale'));
+  // system 90 vs manual avg (25·50 + 5·0)/30 = 41.7 → gap ≈ 48 ≥ 30 → red, system ahead
+  const sys = r.alerts.find(x => x.key === 'pa_sys_ahead');
+  assert.ok(sys && sys.level === 'red' && sys.gap === 48);
+  assert.equal(r.alerts[0].level, 'red');        // red sorted first
+});
+
+test('projectPhasesStatus: no alerts when phases are aligned and freshly updated', () => {
+  const phases = validateProjectPhases([
+    { key: 'a', name_ar: 'أ', auto: false, weight: 50, items: [{ key: 'i1', name_ar: 'x', pct: 80 }] },
+    { key: 'dev', name_ar: 'ت', auto: true, weight: 50 },
+  ]);
+  const r = projectPhasesStatus(phases, 80, { gap: 20, stale: 14, staleDays: 2 });
+  assert.equal(r.alerts.length, 0);              // system 80 ≈ manual 80, fresh, no stuck item
+  assert.ok(Math.abs(r.pct - 80) < 1e-9);
 });
 
 // ---------------------------------------------------------------------------
@@ -355,4 +391,34 @@ test('phase weights need wgt: a reader without it is refused and sees no phases 
   assert.equal(wd.status, 200);
   assert.equal(wd.data.can.phase_weights, false);
   assert.equal(wd.data.project_phases, undefined);         // withheld server-side
+});
+
+// ---------------------------------------------------------------------------
+// HTTP: the project-phases roll-up + risk alerts on the status screen (prj_view only)
+// ---------------------------------------------------------------------------
+test('project-status carries the project-phases roll-up and live alerts only with prj_view', { skip }, async () => {
+  const root = await as('root');
+  // a started phase (60% / 0%) holding a stuck item, plus an auto phase
+  assert.equal((await root.put('/tracker/project-phases', { phases: [
+    { key: 'a', name_ar: 'أ', name_en: '', icon: '', auto: false, weight: 20, items: [
+      { key: 'i1', name_ar: 'x', name_en: '', pct: 60 }, { key: 'i2', name_ar: 'y', name_en: '', pct: 0 }] },
+    { key: 'dev', name_ar: 'ت', name_en: '', icon: '', auto: true, weight: 80, pct: 0 },
+  ] })).status, 200);
+  const r = await root.get('/tracker/project-status');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.can.prj_view, true);
+  const pp = r.data.project_phases;
+  assert.ok(pp && typeof pp.pct === 'number' && typeof pp.total_weight === 'number');
+  const pa = pp.phases.find(p => p.key === 'a');
+  assert.equal(pa.items_total, 2);
+  assert.equal(pa.items_done, 0);
+  assert.equal(pa.items_stuck, 1);                         // phase started (30%), i2 at 0
+  assert.ok(Array.isArray(pp.alerts) && pp.alerts.some(x => x.key === 'pa_stuck_items'));
+  assert.ok('critical' in pp && 'stale_days' in pp);
+  // a reader without prj_view gets no phases block
+  const obs = await as('obsu');
+  const o = await obs.get('/tracker/project-status');
+  assert.equal(o.status, 200);
+  assert.equal(o.data.can.prj_view, false);
+  assert.equal(o.data.project_phases, undefined);
 });

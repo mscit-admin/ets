@@ -30,6 +30,31 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
+## [1.12.80] — 2026-12-02 — Project-phases progress & risk alerts on the status screen / سير تنفيذ المراحل وتنبيهات المخاطر في «حالة المشروع»
+
+### Added
+
+- **Frontend/Backend**: a new **«سير تنفيذ مراحل المشروع»** section on the **Project Status** screen (`/status`), for
+  readers with `prj_view`. It shows the **overall project-phases progress**, the **critical phase** (the incomplete
+  phase with the largest remaining weighted impact = `weight·(100−%)`), **live risk alerts**, and a per-phase table:
+  weight, completion %, contribution, and sub-items **done/total** with a **stuck** count.
+- **Risk alerts** (computed live, no new storage): **stuck sub-items** (`pa_stuck_items` — a started phase still has
+  sub-items at 0 %), a **system-vs-manual gap** (`pa_sys_ahead` / `pa_sys_behind` — the auto/system phase and the
+  weighted average of the manual phases differ by ≥ the threshold, default 20 pts; ≥1.5× ⇒ red), and **model
+  staleness** (`pa_stale` — `project.phases` not updated for ≥ the threshold, default 14 days, while incomplete).
+  Thresholds are read from optional settings `notify.phase_gap` / `notify.phase_stale_days`, each with a default.
+- **Backend**: `projectStatusData` now returns `project_phases` (and `can.prj_view`) **only for a `prj_view` reader**;
+  new pure `projectPhasesStatus()` in `services/project-phases.js`. The **`project_status` Excel export** gains the
+  overall project-phases % and each phase's completion and contribution rows (same `prj_view` gate).
+
+### Upgrade notes
+
+- **No database change and no migration** — everything is computed live from the existing `project.phases` setting and
+  the system completion %. **Backward-compatible and revertible.** Optional threshold overrides (no UI yet): settings
+  keys `notify.phase_gap` (points) and `notify.phase_stale_days` (days).
+
+---
+
 ## [1.12.79] — 2026-12-02 — Project phase weights: an absolute per-phase weight split equally across its sub-items / أوزان مراحل المشروع: وزن كلّي لكل مرحلة يتوزّع بالتساوي على بنودها
 
 ### Changed
@@ -3912,7 +3937,8 @@ was built in one commit (`8119253`).
 
 <!-- No git tags exist yet, so the links compare the commit that completed each release. Once tags are created
      (v1.7.0 …), replace the hashes with the tags. -->
-[Unreleased]: https://github.com/mscit-admin/ets/compare/cc2bfce...HEAD
+[Unreleased]: https://github.com/mscit-admin/ets/compare/da9d320...HEAD
+[1.12.80]: https://github.com/mscit-admin/ets/compare/cc2bfce...da9d320
 [1.12.79]: https://github.com/mscit-admin/ets/compare/34cf446...cc2bfce
 [1.12.78]: https://github.com/mscit-admin/ets/compare/128665d...34cf446
 [1.12.77]: https://github.com/mscit-admin/ets/compare/1f6a7b8...128665d

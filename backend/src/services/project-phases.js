@@ -174,3 +174,52 @@ export function projectProgress(phases, systemPct) {
   const pct = out.reduce((a, ph) => a + ph.contribution, 0);
   return { pct, total_weight: totalW, phases: out };
 }
+
+// Risk-oriented roll-up of the project phases for the «حالة المشروع» (project status) screen. On top of the weighted
+// roll-up it adds, per phase, its sub-item done/total and "stuck" (0 % while the phase is under way) counts; the
+// CRITICAL phase (the incomplete phase with the largest remaining weighted impact = weight·(100−pct)); and live risk
+// ALERTS computed with no extra storage:
+//   · pa_stuck_items  — a started phase still has sub-items at 0 %.
+//   · pa_sys_ahead / pa_sys_behind — the auto (system) phase and the weighted average of the manual phases differ by
+//     at least `gap` points (direction tells which is ahead).
+//   · pa_stale        — the phases model has not been updated for at least `stale` days and the project is not done.
+// Pure (no I/O): the caller passes the thresholds and `staleDays` (days since project.phases last changed). Each alert
+// is { level:'red'|'orange', key, phaseKey?, n?, gap?, days? } — the frontend resolves the phase name and the text.
+export function projectPhasesStatus(phases, systemPct, opts = {}) {
+  const gapT = +opts.gap || 20;
+  const staleT = +opts.stale || 14;
+  const staleDays = Number.isFinite(opts.staleDays) ? opts.staleDays : null;
+  const roll = projectProgress(phases, systemPct);
+  const out = roll.phases.map(ph => {
+    const items = Array.isArray(ph.items) ? ph.items : [];
+    const started = ph.effective_pct > 0 && ph.effective_pct < 100;
+    return {
+      key: ph.key, name_ar: ph.name_ar, name_en: ph.name_en || '', icon: ph.icon || 'circle', auto: !!ph.auto,
+      weight: ph.weight, effective_pct: ph.effective_pct, contribution: ph.contribution,
+      items_total: items.length,
+      items_done: items.filter(it => (+it.pct || 0) >= 100).length,
+      items_stuck: started ? items.filter(it => (+it.pct || 0) === 0).length : 0,
+    };
+  });
+  // critical = the incomplete phase whose remaining weighted impact is largest (where to push next)
+  const incomplete = out.filter(p => p.effective_pct < 100 && p.weight > 0);
+  const remaining = p => p.weight * (100 - p.effective_pct);
+  const critical = incomplete.length ? incomplete.reduce((a, b) => (remaining(b) > remaining(a) ? b : a)).key : null;
+
+  const alerts = [];
+  for (const p of out) if (p.items_stuck > 0) alerts.push({ level: 'orange', key: 'pa_stuck_items', phaseKey: p.key, n: p.items_stuck });
+  const autoP = out.find(p => p.auto);
+  const manual = out.filter(p => !p.auto && p.weight > 0);
+  if (autoP && manual.length) {
+    const mw = manual.reduce((a, p) => a + p.weight, 0);
+    const manualAvg = mw ? manual.reduce((a, p) => a + p.weight * p.effective_pct, 0) / mw : 0;
+    const gap = autoP.effective_pct - manualAvg;              // + : the system is ahead of the manual phases
+    if (Math.abs(gap) >= gapT) {
+      alerts.push({ level: Math.abs(gap) >= gapT * 1.5 ? 'red' : 'orange', key: gap > 0 ? 'pa_sys_ahead' : 'pa_sys_behind', gap: Math.round(Math.abs(gap)) });
+    }
+  }
+  if (staleDays != null && staleDays >= staleT && roll.pct < 100) alerts.push({ level: 'orange', key: 'pa_stale', days: staleDays });
+  alerts.sort((a, b) => (a.level === b.level ? 0 : a.level === 'red' ? -1 : 1));   // red first
+
+  return { pct: roll.pct, total_weight: roll.total_weight, phases: out, critical, alerts, stale_days: staleDays };
+}

@@ -126,6 +126,64 @@ export default function ProjectStatus() {
         <SCurveChart m={m} s={st.schedule} trend={st.trend} />
       </Card>
 
+      {st.project_phases && (() => {
+        const pp = st.project_phases;
+        const phaseName = key => { const ph = pp.phases.find(p => p.key === key); return ph ? nm(ph) : key; };
+        const alertText = a => t(a.key, {
+          phase: a.phaseKey ? phaseName(a.phaseKey) : '',
+          n: a.n != null ? iso(String(a.n)) : '', gap: a.gap != null ? iso(String(a.gap)) : '', days: a.days != null ? iso(String(a.days)) : '',
+        });
+        const hasRed = pp.alerts.some(a => a.level === 'red');
+        return (
+          <>
+            <h2 className="section-title">{t('sec_project_phases')}</h2>
+            <div className="grid-cards">
+              <NumberCard label={t('pp_overall')} value={iso(pc(pp.pct) + '%')} color={pp.pct >= 90 ? 'green' : pp.pct >= 30 ? 'blue' : 'orange'} help="g_d_actual" helpTitle="pp_overall" />
+              <NumberCard label={t('ps_critical')} value={pp.critical ? txt(phaseName(pp.critical)) : t('none')} sub={t('ps_critical_hint')} />
+              <NumberCard label={t('ps_phase_alerts')} value={iso(String(pp.alerts.length))}
+                color={hasRed ? 'red' : pp.alerts.length ? 'orange' : 'green'} sub={pp.alerts.length ? '' : t('ps_no_phase_alerts')} />
+            </div>
+
+            {pp.alerts.length > 0 && (
+              <Card help="g_d_insights" helpTitle="ps_phase_alerts" title={<span className="link-row"><Icon name="alert" size={15} /> {t('ps_phase_alerts')}</span>}>
+                <ul className="insights">
+                  {pp.alerts.map((a, k) => (
+                    <li key={k} className={'lvl-' + a.level}><Icon name={LEVEL_ICON[a.level] || 'alert'} size={16} /><span>{alertText(a)}</span></li>
+                  ))}
+                </ul>
+              </Card>
+            )}
+
+            <Card title={t('sec_project_phases')} actions={<Link to="/phases" className="btn btn-default btn-xs">{t('details')}</Link>}>
+              <div className="table-wrap">
+                <table className="table">
+                  <thead><tr><th>{t('pp_phase_col')}</th><th className="num-col">{t('pp_weight')}</th><th className="num-col">{t('pp_pct')}</th><th className="num-col">{t('pp_contribution')}</th><th className="num-col">{t('ps_items_col')}</th></tr></thead>
+                  <tbody>
+                    {pp.phases.map(ph => (
+                      <tr key={ph.key}>
+                        <td>
+                          <span className="link-row"><Icon name={ph.icon || 'circle'} size={15} /> <b>{nm(ph)}</b>
+                            {ph.auto && <span className="muted small"> · {t('pp_auto_chip')}</span>}
+                            {ph.key === pp.critical && <span className="chip" style={{ background: 'var(--amber-bg)', color: 'var(--amber-text)' }}>{t('ps_critical_badge')}</span>}
+                          </span>
+                        </td>
+                        <td className="num-col num">{pc(ph.weight)}</td>
+                        <td className="num-col num">{pc(ph.effective_pct)}%</td>
+                        <td className="num-col num">{pc(ph.contribution)}%</td>
+                        <td className="num-col num">
+                          {ph.auto ? '—' : iso(ph.items_done + '/' + ph.items_total)}
+                          {ph.items_stuck > 0 && <span className="red-text"> ({t('ps_stuck_n', { n: iso(String(ph.items_stuck)) })})</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          </>
+        );
+      })()}
+
       <div className="grid-2">
         <Card help="g_d_insights" helpTitle="recommendations" title={<span className="link-row"><Icon name="flag" size={15} /> {t('recommendations')}</span>}>
           <ul className="insights">
