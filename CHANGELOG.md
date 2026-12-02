@@ -30,6 +30,44 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
+## [1.12.79] — 2026-12-02 — Project phase weights: an absolute per-phase weight split equally across its sub-items / أوزان مراحل المشروع: وزن كلّي لكل مرحلة يتوزّع بالتساوي على بنودها
+
+### Changed
+
+- **Backend/Frontend**: the project-phase weight model is inverted. Each phase now carries its **own absolute total
+  weight**, independent of how many sub-items it has; that weight is **split equally** across the phase's sub-items
+  (`item weight = phase weight ÷ item count`), and the phase completion is the **simple average** of its sub-items'
+  %. Adding or removing a sub-item re-divides the same phase weight automatically. Previously the phase weight was the
+  **sum** of its sub-items' weights, and sub-items carried their own weight — they no longer do.
+- **Default weights** (fresh installs, sum = 100): إعداد النظام والتطوير/auto **35**, التحليل والتصميم **25**,
+  التشغيل التجريبي **18**, التدريب **12**, التنصيب المبدئي **5**, التشغيل الفعلي **5**.
+
+### Added
+
+- **Frontend/Backend**: phase weights are edited on the **«الأوزان» (Weights) screen**, gated by `wgt` + full scope,
+  via the new endpoint `PUT /tracker/phases/weights` (changes only the per-phase weight, never structure, names,
+  sub-items or progress). The screen's new «أوزان مراحل المشروع» section shows each phase's total weight, its derived
+  per-item weight, its % and its contribution, with a live suggested-total (100) note. `weightsData` now exposes
+  `project_phases` and `can.phase_weights` to a full-scope `wgt` reader only.
+
+### Changed (internal)
+
+- **Backend**: `services/project-phases.js` — `phaseEffective` and `validateProjectPhases` reworked (phase weight is
+  its own stored value; sub-items validate without a weight; `projectProgress` exposes each item's derived split
+  weight); new `applyPhaseWeights`. The structure editor (Settings → «مراحل المشروع») now sets a phase's own weight
+  (all phase kinds) and the sub-item dialog drops the weight field.
+
+### Upgrade notes
+
+- **No database change and no migration** — `project.phases` is a settings JSON interpreted by code. **Existing data
+  stays valid and computes identically**: a phase keeps its stored weight, and with every sub-item previously at
+  weight 1 the average equals the old weighted average. After deploying, open the **«الأوزان»** screen and set each
+  phase's total weight to the intended values (one-time; fresh installs already carry the 35/25/18/12/5/5 defaults).
+- **Fully backward-compatible and revertible**: additive endpoint, no schema change, no data migration; reverting the
+  release restores the previous behaviour without data loss.
+
+---
+
 ## [1.12.78] — 2026-12-02 — Click a dashboard phase to open it on the phases screen / النقر على مرحلة في اللوحة يفتحها في شاشة المراحل
 
 ### Added
@@ -3874,7 +3912,8 @@ was built in one commit (`8119253`).
 
 <!-- No git tags exist yet, so the links compare the commit that completed each release. Once tags are created
      (v1.7.0 …), replace the hashes with the tags. -->
-[Unreleased]: https://github.com/mscit-admin/ets/compare/34cf446...HEAD
+[Unreleased]: https://github.com/mscit-admin/ets/compare/cc2bfce...HEAD
+[1.12.79]: https://github.com/mscit-admin/ets/compare/34cf446...cc2bfce
 [1.12.78]: https://github.com/mscit-admin/ets/compare/128665d...34cf446
 [1.12.77]: https://github.com/mscit-admin/ets/compare/1f6a7b8...128665d
 [1.12.76]: https://github.com/mscit-admin/ets/compare/2907a4a...1f6a7b8

@@ -27,7 +27,7 @@ import { DATE, fitTimeline, saveSchedule } from '../services/schedule.js';
 import { getApp, summaryData, departmentData, applicationData, weightsData, reportsData, scheduleData, projectStatusData, projectPhasesData }
   from '../services/tracker-data.js';
 import { getSetting } from '../services/settings.js';
-import { validateProjectPhases, applyPhaseProgress } from '../services/project-phases.js';
+import { validateProjectPhases, applyPhaseProgress, applyPhaseWeights } from '../services/project-phases.js';
 import { structureData, createDepartment, updateDepartment, archiveDepartment, restoreDepartment,
   createApplication, updateApplication, archiveApplication, restoreApplication } from '../services/structure.js';
 
@@ -93,6 +93,28 @@ r.put('/phases/progress', async (req, res) => {
   publishChange();
   const data = await projectPhasesData(req.user);
   res.json({ ...data, can: { view: true, edit: true } });
+});
+
+// ---- project phase weights (Weights screen): set each phase's absolute total weight, which is then split equally
+// across its sub-items. Gated by `wgt` (as application weights are) AND full scope, since the phases are a project-wide
+// model. Changes ONLY the per-phase weight, never the structure, names, items or progress.
+r.put('/phases/weights', requirePerm('wgt'), async (req, res) => {
+  if (!req.user.fullScope) throw new HttpError(403, 'out_of_scope');
+  const weights = req.body?.weights;
+  if (!weights || typeof weights !== 'object' || Array.isArray(weights)) throw bad('invalid_value', { field: 'weights' });
+  const current = (await getSetting('project.phases')) || [];
+  // apply the weight-only change, then run the SAME structural validator so a malformed body can never corrupt the model
+  const next = validateProjectPhases(applyPhaseWeights(current, weights));
+  await tx(async c => {
+    await c.query(`INSERT INTO settings(key,value,updated_by) VALUES ('project.phases',$1,$2)
+      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=EXCLUDED.updated_by`,
+    [JSON.stringify(next), req.user.id]);
+    await logAudit(req, { db: c, action: 'project_phases_weights', entity: 'settings', entityId: 'project.phases',
+      oldValue: { phases: current }, newValue: { phases: next } });
+  });
+  invalidateSettings();
+  publishChange();
+  res.json(await projectPhasesData(req.user));
 });
 
 r.get('/departments/:id', async (req, res) => res.json(await departmentData(req.user, req.params.id)));

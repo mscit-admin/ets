@@ -13,14 +13,14 @@ import { useLiveUpdates } from '../lib/live.js';
 
 const num = v => Math.max(0, Math.min(100, +v || 0));
 
-// effective weight / pct of one phase (mirrors backend phaseEffective).
+// effective weight / pct of one phase (mirrors backend phaseEffective). The phase weight is its own stored value; a
+// phase with items takes the simple average of their pct (the weight is split equally across them).
 function phaseEff(p, systemPct) {
   if (p.auto) return { weight: +p.weight || 0, pct: +systemPct || 0 };
   const items = p.items || [];
   if (items.length) {
-    const w = items.reduce((a, it) => a + (+it.weight || 0), 0);
-    const pct = w > 0 ? items.reduce((a, it) => a + (+it.weight || 0) * (+it.pct || 0), 0) / w : 0;
-    return { weight: w, pct };
+    const pct = items.reduce((a, it) => a + (+it.pct || 0), 0) / items.length;
+    return { weight: +p.weight || 0, pct };
   }
   return { weight: +p.weight || 0, pct: +p.pct || 0 };
 }
@@ -49,7 +49,7 @@ export default function ProjectPhases() {
       const ph = data.phases.map(p => ({
         key: p.key, name_ar: p.name_ar, name_en: p.name_en || '', icon: p.icon || 'circle', auto: !!p.auto,
         weight: p.weight, pct: p.pct,
-        items: (p.items || []).map(it => ({ key: it.key, name_ar: it.name_ar, name_en: it.name_en || '', weight: it.weight, pct: it.pct })),
+        items: (p.items || []).map(it => ({ key: it.key, name_ar: it.name_ar, name_en: it.name_en || '', pct: it.pct })),
       }));
       setRows(ph);
       setOpen(s => (s.size ? s : new Set(ph.filter(p => !p.auto).slice(0, 1).map(p => p.key))));
@@ -126,6 +126,7 @@ export default function ProjectPhases() {
           const tone = pctTone(e.pct);
           const isOpen = open.has(p.key);
           const items = p.items || [];
+          const itemEach = items.length ? e.weight / items.length : 0;   // phase weight split equally across items
           return (
             <div key={p.key} id={'phase-' + p.key} ref={el => { nodes.current[p.key] = el; }}>
             <Card className="pp-phase">
@@ -157,7 +158,7 @@ export default function ProjectPhases() {
                         {items.map((it, ii) => (
                           <tr key={it.key}>
                             <td><b>{nm(it)}</b>{it.name_en && <span className="muted small"> · {it.name_en}</span>}</td>
-                            <td className="num-col num">{(+it.weight || 0).toString()}</td>
+                            <td className="num-col num">{pc(itemEach)}</td>
                             <td className="num-col">
                               <input className="input input-sm num-input" type="number" min={0} max={100} step={1}
                                 value={it.pct} disabled={!canEdit} onChange={ev => setItemPct(pi, ii, ev.target.value)} onBlur={commit}

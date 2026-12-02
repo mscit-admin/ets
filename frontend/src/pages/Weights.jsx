@@ -13,6 +13,7 @@ export default function Weights() {
   const { data, error, loading, reload, refresh } = useLoad(o => api.get('/tracker/weights', o), []);
   const [w, setW] = useState({});
   const [s, setS] = useState(null);
+  const [pw, setPw] = useState({});            // project phase key → total weight (string/number)
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   useLiveUpdates(refresh);
@@ -24,11 +25,14 @@ export default function Weights() {
     if (!data) return;
     const prev = server.current;
     const nextW = Object.fromEntries(data.applications.map(a => [a.id, a.weight]));
+    const nextPw = Object.fromEntries((data.project_phases?.phases || []).map(p => [p.key, p.weight]));
     setW(cur => (prev ? Object.fromEntries(Object.entries(nextW).map(([id, v]) =>
       [id, id in cur && String(cur[id]) !== String(prev.w[id]) ? cur[id] : v])) : nextW));
+    setPw(cur => (prev ? Object.fromEntries(Object.entries(nextPw).map(([k, v]) =>
+      [k, k in cur && String(cur[k]) !== String(prev.pw?.[k]) ? cur[k] : v])) : nextPw));
     setS(cur => (prev && cur ? Object.fromEntries(Object.entries(data.settings).map(([k, v]) =>
       [k, cur[k] !== prev.s[k] ? cur[k] : v])) : data.settings));
-    server.current = { w: nextW, s: data.settings };
+    server.current = { w: nextW, s: data.settings, pw: nextPw };
   }, [data]);
 
   if (loading && !data) return <Loading />;
@@ -37,13 +41,23 @@ export default function Weights() {
   const global = editable && user.fullScope;
   const auto = s?.weight_mode === 'auto';
   const total = data.applications.reduce((acc, a) => acc + (auto ? a.fnWeight : +w[a.id] || 0), 0);
+  // project phase weights: shown only to a full-scope `wgt` user (the server includes project_phases only then)
+  const phaseList = data.project_phases?.phases || [];
+  const showPhaseWeights = global && !!data.project_phases;
+  const pwSum = phaseList.reduce((acc, p) => acc + (+pw[p.key] || 0), 0);
 
   const save = async () => {
     setBusy(true); setErr(null);
     const changed = Object.fromEntries(data.applications.filter(a => +w[a.id] !== a.weight).map(a => [a.id, +w[a.id]]));
     const body = { weights: changed };
     if (global) Object.assign(body, s);
-    try { await api.put('/tracker/weights', body); toast(t('saved')); reload(); } catch (e) { setErr(e); }
+    const pwChanged = showPhaseWeights
+      ? Object.fromEntries(phaseList.filter(p => +pw[p.key] !== p.weight).map(p => [p.key, +pw[p.key]])) : {};
+    try {
+      await api.put('/tracker/weights', body);
+      if (Object.keys(pwChanged).length) await api.put('/tracker/phases/weights', { weights: pwChanged });
+      toast(t('saved')); reload();
+    } catch (e) { setErr(e); }
     setBusy(false);
   };
   const reset = async () => {
@@ -109,6 +123,47 @@ export default function Weights() {
           </Card>
         );
       })}
+      {showPhaseWeights && (
+        <Card title={t('pp_phase_weights_title')}
+          actions={<span className="muted small">{t('pp_total_weight')} <b className="num">{pc(pwSum)}</b></span>}>
+          <Alert kind="blue">{t('pp_phase_weights_hint')}</Alert>
+          <div className="table-wrap">
+          <table className="table wgt-table">
+            <thead><tr>
+              <th>{t('pp_phase_col')}</th>
+              <th className="num-col">{t('pp_weight_total_col')}</th>
+              <th className="num-col">{t('pp_items_col')}</th>
+              <th className="num-col">{t('pp_item_each_col')}</th>
+              <th className="num-col">{t('pp_pct')}</th>
+              <th className="num-col">{t('pp_contribution')}</th>
+            </tr></thead>
+            <tbody>
+              {phaseList.map(p => {
+                const count = p.auto ? 0 : (p.items?.length || 0);
+                const wv = +pw[p.key] || 0;
+                const each = count ? wv / count : 0;
+                const contribution = pwSum > 0 ? wv * (+p.effective_pct || 0) / pwSum : 0;
+                return (
+                  <tr key={p.key}>
+                    <td><b>{nm(p)}</b>{p.auto && <span className="muted small"> · {t('pp_auto_chip')}</span>}</td>
+                    <td className="num-col">
+                      <input className="input input-sm num-input" type="number" min={0} max={100000} step={1}
+                        value={pw[p.key] ?? ''} disabled={!editable} aria-label={t('pp_weight_total_col')}
+                        onChange={e => setPw({ ...pw, [p.key]: e.target.value })} />
+                    </td>
+                    <td className="num-col num muted">{p.auto ? '—' : count}</td>
+                    <td className="num-col num muted">{count ? pc(each) : '—'}</td>
+                    <td className="num-col num">{pc(+p.effective_pct || 0)}%</td>
+                    <td className="num-col num">{pc(contribution)}%</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          </div>
+          <p className="muted small">{t('pp_phase_weights_sum_note', { sum: pc(pwSum) })}</p>
+        </Card>
+      )}
     </div>
   );
 }
