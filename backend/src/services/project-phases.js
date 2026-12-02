@@ -183,22 +183,53 @@ export function projectProgress(phases, systemPct) {
 //   · pa_sys_ahead / pa_sys_behind — the auto (system) phase and the weighted average of the manual phases differ by
 //     at least `gap` points (direction tells which is ahead).
 //   · pa_stale        — the phases model has not been updated for at least `stale` days and the project is not done.
-// Pure (no I/O): the caller passes the thresholds and `staleDays` (days since project.phases last changed). Each alert
-// is { level:'red'|'orange', key, phaseKey?, n?, gap?, days? } — the frontend resolves the phase name and the text.
+//   · pa_phase_stalled — a phase with work left (0 < % < 100) whose pace over the last ~30 days is ≈ 0 (1.12.81).
+// Pure (no I/O): the caller passes the thresholds, `staleDays` (days since project.phases last changed) and the
+// history — `trend` (the overall phases series [{day, pct}], oldest first) and `phaseTrends` ({ key: series }) from the
+// daily snapshots — so pace (% per day), the 30-day change and a forecast of the close date can be derived per phase
+// and overall. Each alert is { level:'red'|'orange', key, phaseKey?, n?, gap?, days? } — the frontend resolves text.
+const PACE_DAY = 864e5;
+
+// % per day from a series of { day, pct } over the last `window` days; null without at least `minSpan` days of history.
+// Mirrors paceFrom() in services/health.js (kept local so this module stays dependency-free and separately testable).
+export function phasePace(trend, window = 30, minSpan = 7) {
+  if (!Array.isArray(trend) || trend.length < 2) return null;
+  const pts = trend.map(d => ({ t: new Date(d.day + 'T00:00:00').getTime(), pct: +d.pct || 0 }))
+    .filter(p => Number.isFinite(p.t)).sort((a, b) => a.t - b.t);
+  if (pts.length < 2) return null;
+  const last = pts[pts.length - 1];
+  const from = pts.find(p => p.t >= last.t - window * PACE_DAY) || pts[0];
+  const span = (last.t - from.t) / PACE_DAY;
+  if (span < minSpan) return null;
+  return { perDay: Math.max(0, (last.pct - from.pct) / span), days: Math.round(span), change: last.pct - from.pct };
+}
+
+// Forecast: days from now until a phase at `pct` reaches 100% at `perDay`; null when done, no pace, or pace ≈ 0.
+function forecastDays(pct, pace) {
+  if (pct >= 100 || !pace || pace.perDay <= 0.001) return null;
+  return Math.ceil((100 - pct) / pace.perDay);
+}
+
 export function projectPhasesStatus(phases, systemPct, opts = {}) {
   const gapT = +opts.gap || 20;
   const staleT = +opts.stale || 14;
   const staleDays = Number.isFinite(opts.staleDays) ? opts.staleDays : null;
+  const trend = Array.isArray(opts.trend) ? opts.trend : [];
+  const phaseTrends = opts.phaseTrends && typeof opts.phaseTrends === 'object' ? opts.phaseTrends : {};
   const roll = projectProgress(phases, systemPct);
   const out = roll.phases.map(ph => {
     const items = Array.isArray(ph.items) ? ph.items : [];
     const started = ph.effective_pct > 0 && ph.effective_pct < 100;
+    const pace = phasePace(phaseTrends[ph.key]);              // null until there are ≥ 7 days of history
     return {
       key: ph.key, name_ar: ph.name_ar, name_en: ph.name_en || '', icon: ph.icon || 'circle', auto: !!ph.auto,
       weight: ph.weight, effective_pct: ph.effective_pct, contribution: ph.contribution,
       items_total: items.length,
       items_done: items.filter(it => (+it.pct || 0) >= 100).length,
       items_stuck: started ? items.filter(it => (+it.pct || 0) === 0).length : 0,
+      pace: pace ? +pace.perDay.toFixed(4) : null,            // % per day over the last ~30 days
+      change30: pace ? +pace.change.toFixed(2) : null,        // points gained in that window
+      forecast_days: forecastDays(ph.effective_pct, pace),    // days to 100% at the current pace (null when unknown)
     };
   });
   // critical = the incomplete phase whose remaining weighted impact is largest (where to push next)
@@ -219,7 +250,21 @@ export function projectPhasesStatus(phases, systemPct, opts = {}) {
     }
   }
   if (staleDays != null && staleDays >= staleT && roll.pct < 100) alerts.push({ level: 'orange', key: 'pa_stale', days: staleDays });
+  // Stalled phase: has work left and a measurable pace of ≈ 0 over the window (same 0.5 %/month floor as health.js).
+  for (const p of out) {
+    if (p.auto || p.pace == null || p.weight <= 0) continue;
+    if (p.effective_pct > 0 && p.effective_pct < 100 && p.pace * 30.44 < 0.5) {
+      alerts.push({ level: p.key === critical ? 'red' : 'orange', key: 'pa_phase_stalled', phaseKey: p.key });
+    }
+  }
   alerts.sort((a, b) => (a.level === b.level ? 0 : a.level === 'red' ? -1 : 1));   // red first
 
-  return { pct: roll.pct, total_weight: roll.total_weight, phases: out, critical, alerts, stale_days: staleDays };
+  const overallPace = phasePace(trend);
+  return {
+    pct: roll.pct, total_weight: roll.total_weight, phases: out, critical, alerts, stale_days: staleDays,
+    trend,                                                   // overall phases series [{day, pct}] for the trend chart
+    pace: overallPace ? +overallPace.perDay.toFixed(4) : null,
+    change30: overallPace ? +overallPace.change.toFixed(2) : null,
+    forecast_days: forecastDays(roll.pct, overallPace),
+  };
 }

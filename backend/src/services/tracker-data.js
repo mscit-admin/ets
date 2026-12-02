@@ -274,8 +274,17 @@ export async function projectStatusData(user) {
   if (seesPrj) {
     const upd = (await query(`SELECT updated_at FROM settings WHERE key='project.phases'`)).rows[0]?.updated_at;
     const staleDays = upd ? Math.floor((Date.now() - new Date(upd).getTime()) / 86400000) : null;
+    // Phase history (1.12.81): the overall phases % and each phase's % per day from the daily snapshots' `phases`
+    // column. Phases are a global model (not department-scoped), so every prj_view reader sees the same series.
+    const phaseTrend = snaps.filter(x => x.phases && x.phases.pct != null).map(x => ({ day: x.day, pct: +x.phases.pct || 0 }));
+    const phaseTrends = {};
+    for (const ph of (v.settings['project.phases'] || [])) {
+      if (ph && ph.key) phaseTrends[ph.key] = snaps.filter(x => x.phases && x.phases.ph && x.phases.ph[ph.key] != null)
+        .map(x => ({ day: x.day, pct: +x.phases.ph[ph.key] || 0 }));
+    }
     project_phases = projectPhasesStatus(v.settings['project.phases'] || [], v.calc.total.pct,
-      { gap: +v.settings['notify.phase_gap'] || 20, stale: +v.settings['notify.phase_stale_days'] || 14, staleDays });
+      { gap: +v.settings['notify.phase_gap'] || 20, stale: +v.settings['notify.phase_stale_days'] || 14, staleDays,
+        trend: phaseTrend, phaseTrends });
   }
   return {
     schedule: scheduleJson(s),

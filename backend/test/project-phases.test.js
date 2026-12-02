@@ -65,7 +65,7 @@ test('validateProjectPhases rejects bad input', () => {
 // ---------------------------------------------------------------------------
 // sub-items: derived phase weight / weighted-average pct, validation, progress apply
 // ---------------------------------------------------------------------------
-import { applyPhaseProgress, applyPhaseWeights, phaseEffective, projectPhasesStatus } from '../src/services/project-phases.js';
+import { applyPhaseProgress, applyPhaseWeights, phaseEffective, projectPhasesStatus, phasePace } from '../src/services/project-phases.js';
 
 test('a phase carries its own weight (independent of item count) and averages its items', () => {
   const phases = validateProjectPhases([
@@ -174,6 +174,53 @@ test('projectPhasesStatus: no alerts when phases are aligned and freshly updated
   const r = projectPhasesStatus(phases, 80, { gap: 20, stale: 14, staleDays: 2 });
   assert.equal(r.alerts.length, 0);              // system 80 ≈ manual 80, fresh, no stuck item
   assert.ok(Math.abs(r.pct - 80) < 1e-9);
+});
+
+test('phasePace: % per day over the window; null without enough history', () => {
+  assert.equal(phasePace(null), null);
+  assert.equal(phasePace([{ day: '2026-12-01', pct: 10 }]), null);                 // single point
+  assert.equal(phasePace([{ day: '2026-11-30', pct: 10 }, { day: '2026-12-01', pct: 12 }]), null); // span < 7 days
+  const p = phasePace([{ day: '2026-11-01', pct: 10 }, { day: '2026-12-01', pct: 40 }]);
+  assert.ok(p && Math.abs(p.perDay - 1) < 1e-6 && p.change === 30);               // +30 over 30 days = 1/day
+  const neg = phasePace([{ day: '2026-11-01', pct: 40 }, { day: '2026-12-01', pct: 30 }]);
+  assert.equal(neg.perDay, 0);                   // pace is floored at 0 (never negative), change keeps the sign
+  assert.equal(neg.change, -10);
+});
+
+test('projectPhasesStatus: trend → per-phase & overall pace, forecast, and the stalled alert', () => {
+  const phases = validateProjectPhases([
+    { key: 'a', name_ar: 'أ', auto: false, weight: 50, items: [{ key: 'i1', name_ar: 'x', pct: 60 }] },
+    { key: 'b', name_ar: 'ب', auto: false, weight: 50, items: [{ key: 'j1', name_ar: 'y', pct: 20 }] },
+  ]);
+  const trend = [{ day: '2026-11-01', pct: 20 }, { day: '2026-12-01', pct: 40 }];       // +20 / 30d
+  const phaseTrends = {
+    a: [{ day: '2026-11-01', pct: 30 }, { day: '2026-12-01', pct: 60 }],                // moving: +30/30d = 1/day
+    b: [{ day: '2026-11-01', pct: 20 }, { day: '2026-12-01', pct: 20 }],                // flat → stalled
+  };
+  const r = projectPhasesStatus(phases, 0, { gap: 200, stale: 999, staleDays: 0, trend, phaseTrends });
+  const a = r.phases.find(p => p.key === 'a'), b = r.phases.find(p => p.key === 'b');
+  assert.ok(Math.abs(a.pace - 1) < 1e-6);
+  assert.equal(a.forecast_days, Math.ceil(40 / 1));            // (100−60)/1 = 40 days
+  assert.equal(b.pace, 0);
+  assert.equal(b.forecast_days, null);                         // pace ≈ 0 → no forecast
+  assert.ok(r.pace > 0 && r.forecast_days > 0);                // overall derived from `trend`
+  assert.deepEqual(r.trend, trend);                            // the series is returned for charting
+  const stalled = r.alerts.filter(x => x.key === 'pa_phase_stalled');
+  assert.equal(stalled.length, 1);
+  assert.equal(stalled[0].phaseKey, 'b');                      // only the flat phase with work left
+});
+
+test('projectPhasesStatus: back-compat — no trend means null pace/forecast and no stalled alerts', () => {
+  const phases = validateProjectPhases([
+    { key: 'a', name_ar: 'أ', auto: false, weight: 100, items: [{ key: 'i1', name_ar: 'x', pct: 50 }] },
+  ]);
+  const r = projectPhasesStatus(phases, 0, { staleDays: 0 });
+  assert.equal(r.pace, null);
+  assert.equal(r.forecast_days, null);
+  assert.deepEqual(r.trend, []);
+  assert.equal(r.phases[0].pace, null);
+  assert.equal(r.phases[0].forecast_days, null);
+  assert.equal(r.alerts.filter(x => x.key === 'pa_phase_stalled').length, 0);
 });
 
 // ---------------------------------------------------------------------------
@@ -415,6 +462,10 @@ test('project-status carries the project-phases roll-up and live alerts only wit
   assert.equal(pa.items_stuck, 1);                         // phase started (30%), i2 at 0
   assert.ok(Array.isArray(pp.alerts) && pp.alerts.some(x => x.key === 'pa_stuck_items'));
   assert.ok('critical' in pp && 'stale_days' in pp);
+  // phase history shape (1.12.81): the trend series + pace/forecast fields are always present (null/empty with no history)
+  assert.ok(Array.isArray(pp.trend));
+  assert.ok('pace' in pp && 'change30' in pp && 'forecast_days' in pp);
+  assert.ok('pace' in pa && 'forecast_days' in pa);
   // a reader without prj_view gets no phases block
   const obs = await as('obsu');
   const o = await obs.get('/tracker/project-status');

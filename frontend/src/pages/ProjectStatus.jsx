@@ -14,6 +14,34 @@ import { useLiveUpdates } from '../lib/live.js';
 const iso = x => '⁦' + x + '⁩';
 const STATUS_ICON = { done: 'check', on_track: 'check', at_risk: 'alert', delayed: 'alert', overdue: 'flag', not_started: 'clock', no_dates: 'info' };
 const LEVEL_ICON = { red: 'alert', orange: 'alert', green: 'check', blue: 'info' };
+const MONTH = 30.44;
+
+// Compact trend line of the overall project-phases completion (0..100%) over the daily snapshots.
+function PhaseTrend({ trend }) {
+  const pts = (Array.isArray(trend) ? trend : []).filter(d => d && d.day).map(d => Math.max(0, Math.min(100, +d.pct || 0)));
+  if (pts.length < 2) return null;
+  const W = 600, H = 120, L = 30, R = 8, T = 8, B = 4, n = pts.length;
+  const X = i => L + (i * (W - L - R)) / (n - 1);
+  const Y = v => T + (H - T - B) * (1 - v / 100);
+  const line = pts.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
+  const area = `${X(0).toFixed(1)},${Y(0).toFixed(1)} ${line} ${X(n - 1).toFixed(1)},${Y(0).toFixed(1)}`;
+  return (
+    <div className="scurve-plot" dir="ltr">
+      <svg viewBox={`0 0 ${W} ${H}`} className="curve" role="img" style={{ width: '100%', height: 'auto' }}
+        aria-label={`${pts[n - 1].toFixed(1)}%`}>
+        {[0, 50, 100].map(g => (
+          <g key={g}>
+            <line x1={L} x2={W - R} y1={Y(g)} y2={Y(g)} className={g ? 'sc-grid' : 'sc-base'} />
+            <text x={L - 6} y={Y(g) + 4} textAnchor="end" className="axis">{g}%</text>
+          </g>
+        ))}
+        <polygon points={area} className="sc-area" />
+        <polyline points={line} className="sc-act" />
+        <circle cx={X(n - 1)} cy={Y(pts[n - 1])} r="4.5" className="sc-now" />
+      </svg>
+    </div>
+  );
+}
 
 export function StatusBadge({ status, big }) {
   const { t } = useI18n();
@@ -134,15 +162,27 @@ export default function ProjectStatus() {
           n: a.n != null ? iso(String(a.n)) : '', gap: a.gap != null ? iso(String(a.gap)) : '', days: a.days != null ? iso(String(a.days)) : '',
         });
         const hasRed = pp.alerts.some(a => a.level === 'red');
+        const perMonth = p => (p == null ? null : p * MONTH);
+        const addDays = d => new Date(Date.now() + d * 864e5);
+        const forecastCell = (done, fd) => done >= 100 ? t('pp_forecast_done') : fd == null ? '—' : txt(fmtDay(addDays(fd)));
         return (
           <>
             <h2 className="section-title">{t('sec_project_phases')}</h2>
             <div className="grid-cards">
               <NumberCard label={t('pp_overall')} value={iso(pc(pp.pct) + '%')} color={pp.pct >= 90 ? 'green' : pp.pct >= 30 ? 'blue' : 'orange'} help="g_d_actual" helpTitle="pp_overall" />
               <NumberCard label={t('ps_critical')} value={pp.critical ? txt(phaseName(pp.critical)) : t('none')} sub={t('ps_critical_hint')} />
+              <NumberCard label={t('pp_pace')} value={perMonth(pp.pace) == null ? '—' : iso(pc(perMonth(pp.pace)) + '%')} sub={t('pp_pace_hint')} />
+              <NumberCard label={t('pp_forecast')} value={pp.pct >= 100 ? t('pp_forecast_done') : pp.forecast_days == null ? '—' : txt(fmtDay(addDays(pp.forecast_days)))}
+                color={pp.pct >= 100 ? 'green' : pp.forecast_days == null ? '' : 'blue'} sub={t('pp_forecast_hint')} />
               <NumberCard label={t('ps_phase_alerts')} value={iso(String(pp.alerts.length))}
                 color={hasRed ? 'red' : pp.alerts.length ? 'orange' : 'green'} sub={pp.alerts.length ? '' : t('ps_no_phase_alerts')} />
             </div>
+
+            <Card title={t('pp_trend_title')} help="g_d_curve" helpTitle="pp_trend_title">
+              {(pp.trend && pp.trend.length >= 2)
+                ? <><PhaseTrend trend={pp.trend} /><p className="muted small">{t('pp_trend_hint')}</p></>
+                : <p className="muted">{t('pp_no_history')}</p>}
+            </Card>
 
             {pp.alerts.length > 0 && (
               <Card help="g_d_insights" helpTitle="ps_phase_alerts" title={<span className="link-row"><Icon name="alert" size={15} /> {t('ps_phase_alerts')}</span>}>
@@ -157,7 +197,7 @@ export default function ProjectStatus() {
             <Card title={t('sec_project_phases')} actions={<Link to="/phases" className="btn btn-default btn-xs">{t('details')}</Link>}>
               <div className="table-wrap">
                 <table className="table">
-                  <thead><tr><th>{t('pp_phase_col')}</th><th className="num-col">{t('pp_weight')}</th><th className="num-col">{t('pp_pct')}</th><th className="num-col">{t('pp_contribution')}</th><th className="num-col">{t('ps_items_col')}</th></tr></thead>
+                  <thead><tr><th>{t('pp_phase_col')}</th><th className="num-col">{t('pp_weight')}</th><th className="num-col">{t('pp_pct')}</th><th className="num-col">{t('pp_contribution')}</th><th className="num-col">{t('ps_items_col')}</th><th className="num-col">{t('pp_pace_col')}</th><th className="num-col">{t('pp_forecast_col')}</th></tr></thead>
                   <tbody>
                     {pp.phases.map(ph => (
                       <tr key={ph.key}>
@@ -174,6 +214,8 @@ export default function ProjectStatus() {
                           {ph.auto ? '—' : iso(ph.items_done + '/' + ph.items_total)}
                           {ph.items_stuck > 0 && <span className="red-text"> ({t('ps_stuck_n', { n: iso(String(ph.items_stuck)) })})</span>}
                         </td>
+                        <td className="num-col num">{ph.auto || ph.pace == null ? '—' : iso(pc(perMonth(ph.pace)) + '%')}</td>
+                        <td className="num-col num">{ph.auto ? '—' : forecastCell(ph.effective_pct, ph.forecast_days)}</td>
                       </tr>
                     ))}
                   </tbody>

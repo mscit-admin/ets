@@ -30,6 +30,32 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
+## [1.12.81] — 2026-12-02 — Project-phases history: trend, pace & forecast on the status screen / الاتجاه التاريخي لمراحل المشروع: المنحنى والسرعة والتوقّع
+
+### Added
+
+- **Frontend/Backend**: the **«سير تنفيذ مراحل المشروع»** section on the **Project Status** screen (`/status`,
+  `prj_view`) now shows the **phases' history** — a **trend chart** of the overall project-phases completion over time,
+  the **current pace** (average monthly progress over the last ~30 days) and a **forecast completion** date at that
+  pace, both overall and per phase (two new table columns: pace, forecast).
+- **Risk alert** `pa_phase_stalled` (computed live): a phase with work left (0 < % < 100) whose pace over the last
+  ~30 days is ≈ 0 (same 0.5 %/month floor as the project-level stall check); red when it is also the critical phase.
+- **Backend**: `services/project-phases.js` gains a pure, exported `phasePace()` and extends `projectPhasesStatus()`
+  with per-phase and overall `pace` / `change30` / `forecast_days` plus the `trend` series. The daily
+  `progress_snapshots` row (taken hourly) now also stores the project-phases roll-up in a new `phases` column, and
+  the `project_status` Excel export gains the overall pace and forecast rows (same `prj_view` gate).
+
+### Upgrade notes
+
+- **Database**: one additive, idempotent migration — **`041_phase_snapshots.sql`** adds a `phases jsonb` column
+  (default `'{}'`) to `progress_snapshots`. Applied automatically on start (`npm run migrate`). **Backward-compatible
+  and revertible**: older snapshot rows keep `'{}'` (treated as "no history yet"), and rolling the application back
+  to a build without the feature simply stops reading/writing the column — **no down-migration needed**.
+- History accrues from the first snapshot after deploy; pace/forecast appear once there are at least ~7 days of
+  history (until then the cards read `—` and the trend card shows a "collecting" note).
+
+---
+
 ## [1.12.80] — 2026-12-02 — Project-phases progress & risk alerts on the status screen / سير تنفيذ المراحل وتنبيهات المخاطر في «حالة المشروع»
 
 ### Added
@@ -3937,7 +3963,8 @@ was built in one commit (`8119253`).
 
 <!-- No git tags exist yet, so the links compare the commit that completed each release. Once tags are created
      (v1.7.0 …), replace the hashes with the tags. -->
-[Unreleased]: https://github.com/mscit-admin/ets/compare/da9d320...HEAD
+[Unreleased]: https://github.com/mscit-admin/ets/compare/RELHASH...HEAD
+[1.12.81]: https://github.com/mscit-admin/ets/compare/da9d320...RELHASH
 [1.12.80]: https://github.com/mscit-admin/ets/compare/cc2bfce...da9d320
 [1.12.79]: https://github.com/mscit-admin/ets/compare/34cf446...cc2bfce
 [1.12.78]: https://github.com/mscit-admin/ets/compare/128665d...34cf446
