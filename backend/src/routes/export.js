@@ -277,6 +277,8 @@ const REPORTS = {
         // project phases roll-up (prj_view only): overall %, then each phase's completion and contribution
         ...(d.project_phases ? [
           kv('k_project_overall', d.project_phases.pct, 'pct'),
+          kv('k_phase_pace', d.project_phases.pace == null ? null : +(d.project_phases.pace * 30.44).toFixed(2), 'pct'),
+          kv('k_phase_forecast', d.project_phases.forecast_days, 'number'),
           ...d.project_phases.phases.flatMap(ph => [
             kv(t('k_phase_pct', { name: L.nm(ph) }), ph.effective_pct, 'pct'),
             kv(t('k_phase_contrib', { name: L.nm(ph) }), ph.contribution, 'pct'),
