@@ -162,7 +162,7 @@ function projLines(name, maxChars, maxLines) {
   return lines;
 }
 
-function ProjectSegment({ ph, i, a0, a1, g, lang }) {
+function ProjectSegment({ ph, i, a0, a1, g, lang, onOpen }) {
   const eff = +ph.effective_pct || 0;
   const active = eff > 0.05 && a1 - a0 > 0.01;
   const pct = useTween(active ? eff : 0);
@@ -184,7 +184,7 @@ function ProjectSegment({ ph, i, a0, a1, g, lang }) {
   const top = -stackH / 2;
   const nameY = top + iconSize + 6 + lineH - 3;
   const chipY = top + stackH - 11;
-  return (
+  const seg = (
     <g className={'erp-seg' + (active ? ' on static' : ' off')} role="img" aria-label={label}>
       <title>{label}</title>
       <path className="erp-wedge" d={g.wedge(a0, a1)} style={active ? { fill: FILLS[i % FILLS.length] } : undefined} />
@@ -210,16 +210,26 @@ function ProjectSegment({ ph, i, a0, a1, g, lang }) {
       )}
     </g>
   );
+  if (!onOpen) return seg;
+  // each phase links to the data-entry screen, opening that phase and its sub-items (deep link #phase-<key>)
+  const href = '/phases#phase-' + encodeURIComponent(ph.key);
+  return (
+    <a className="erp-seg-link" href={href} role="link" aria-label={label}
+      onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); onOpen(href); }}>
+      {seg}
+    </a>
+  );
 }
 
 export function ProjectWheel({ phases, total }) {
   const { t, lang, dir } = useI18n();
+  const navigate = useNavigate();
   const g = geo(dir === 'rtl');
   const angles = weightedAngles(phases.map(p => +p.weight || 0));
   return (
     <svg className="erp-wheel" viewBox={`0 0 ${SIZE} ${SIZE}`} role="group" aria-label={t('erp_col_project')}>
       {phases.map((ph, i) => (
-        <ProjectSegment key={ph.key} ph={ph} i={i} a0={angles[i][0]} a1={angles[i][1]} g={g} lang={lang} t={t} />
+        <ProjectSegment key={ph.key} ph={ph} i={i} a0={angles[i][0]} a1={angles[i][1]} g={g} lang={lang} t={t} onOpen={navigate} />
       ))}
       <Hub total={total} t={t} mark={t('proj_hub_mark')} label={t('proj_overall')} />
     </svg>

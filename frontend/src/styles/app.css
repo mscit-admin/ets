@@ -1408,3 +1408,15 @@ body.hb-arming [data-help]:hover { outline: 2px solid var(--hb-brand); outline-o
 
 @media (max-width: 640px) { .help-bot { inset-block-end: 14px; inset-inline-end: 14px; } .hb-trigger { width: 52px; height: 52px; } }
 @media (prefers-reduced-motion: reduce) { .hb-bot, .hb-bot .hb-pointer, .help-bot.armed .hb-trigger { animation: none; } }
+
+/* ---- project-phases: clickable wheel segments + deep-link highlight ---- */
+.erp-seg-link { cursor: pointer; }
+.erp-seg-link:focus-visible { outline: none; }
+.erp-seg-link:focus-visible .erp-wedge { stroke: var(--blue-text); stroke-width: 2; }
+.erp-seg-link:hover .erp-wedge { filter: brightness(0.96); }
+.erp-seg-link:hover .erp-chip rect { filter: brightness(0.97); }
+@keyframes pp-flash { 0%, 100% { box-shadow: none; } 20%, 60% { box-shadow: 0 0 0 3px var(--blue-text, #2b6cb0); } }
+.pp-flash { animation: pp-flash 1.6s ease; border-radius: var(--radius, 12px); }
+.erp-ph-link { text-decoration: none; color: inherit; cursor: pointer; transition: background .12s; }
+.erp-ph-link:hover { background: var(--hover, #f1f5f9); }
+.erp-ph-link:focus-visible { outline: 2px solid var(--blue-text, #2b6cb0); outline-offset: 1px; border-radius: 8px; }

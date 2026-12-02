@@ -30,6 +30,27 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
+## [1.12.78] — 2026-12-02 — Click a dashboard phase to open it on the phases screen / النقر على مرحلة في اللوحة يفتحها في شاشة المراحل
+
+### Added
+
+- **Frontend**: the dashboard's **project-phases chart is now interactive** — clicking a wheel segment, or a phase
+  row in the list beside it, navigates to the «مراحل المشروع» screen with a deep link (`/phases#phase-<key>`). The
+  screen opens the clicked phase (collapsing the others), scrolls it into view and briefly highlights it, so you land
+  straight on that phase and its sub-items. Every phase is clickable (including 0% / faded ones). Permission is
+  unchanged (the chart and the screen are both behind `prj_view`).
+
+### Changed
+
+- **Frontend**: the `prj_view` permission label now reads «عرض مراحل المشروع وعجلة الإنجاز» / "View project phases &
+  progress chart" to reflect that it also governs the «مراحل المشروع» screen (not only the dashboard wheel).
+
+### Upgrade notes
+
+- None. Frontend only; no API, database or deployment change.
+
+---
+
 ## [1.12.77] — 2026-12-01 — Project phases: sub-items + data-entry screen / بنود فرعية لمراحل المشروع وشاشة إدخال
 
 ### Added
@@ -3853,7 +3874,8 @@ was built in one commit (`8119253`).
 
 <!-- No git tags exist yet, so the links compare the commit that completed each release. Once tags are created
      (v1.7.0 …), replace the hashes with the tags. -->
-[Unreleased]: https://github.com/mscit-admin/ets/compare/128665d...HEAD
+[Unreleased]: https://github.com/mscit-admin/ets/compare/34cf446...HEAD
+[1.12.78]: https://github.com/mscit-admin/ets/compare/128665d...34cf446
 [1.12.77]: https://github.com/mscit-admin/ets/compare/1f6a7b8...128665d
 [1.12.76]: https://github.com/mscit-admin/ets/compare/2907a4a...1f6a7b8
 [1.12.75]: https://github.com/mscit-admin/ets/compare/728c71d...2907a4a

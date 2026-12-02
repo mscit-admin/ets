@@ -3,6 +3,7 @@
 // the Settings «مراحل المشروع» tab. Reading needs prj_view (the API returns 403 otherwise). The % rolls up to the
 // phase and then to the whole project, live, with the same maths as backend services/project-phases.js.
 import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useI18n } from '../i18n/index.jsx';
 import { api } from '../lib/api.js';
 import { pc, pctTone } from '../lib/format.js';
@@ -33,6 +34,10 @@ export default function ProjectPhases() {
   const [saveErr, setSaveErr] = useState(null);
   const dirty = useRef(false);
   const timer = useRef(null);
+  const nodes = useRef({});                 // phase key → its DOM wrapper, for deep-link scroll
+  const location = useLocation();
+  // deep link from the dashboard project wheel: /phases#phase-<key> opens that phase and scrolls to it
+  const targetKey = location.hash?.startsWith('#phase-') ? decodeURIComponent(location.hash.slice(7)) : null;
   useLiveUpdates(refresh);
 
   // Seed from the server, but keep the user's unsaved typing in place (dirty flag) so a live refresh never wipes a
@@ -50,6 +55,21 @@ export default function ProjectPhases() {
       setOpen(s => (s.size ? s : new Set(ph.filter(p => !p.auto).slice(0, 1).map(p => p.key))));
     }
   }, [data]);
+
+  // When arriving via a dashboard-wheel deep link (#phase-<key>), open that phase (collapsing others) and scroll it
+  // into view with a brief highlight. Keyed on rows.length so editing a % never re-scrolls.
+  useEffect(() => {
+    if (!targetKey || !rows.some(r => r.key === targetKey)) return undefined;
+    setOpen(new Set([targetKey]));
+    const id = requestAnimationFrame(() => {
+      const el = nodes.current[targetKey];
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.classList.add('pp-flash');
+      setTimeout(() => el.classList.remove('pp-flash'), 1600);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [targetKey, rows.length]);
 
   if (loading && !data) return <Loading />;
   if (error) return <ErrorBox error={error} />;        // 403 without prj_view is surfaced here
@@ -107,7 +127,8 @@ export default function ProjectPhases() {
           const isOpen = open.has(p.key);
           const items = p.items || [];
           return (
-            <Card key={p.key} className="pp-phase">
+            <div key={p.key} id={'phase-' + p.key} ref={el => { nodes.current[p.key] = el; }}>
+            <Card className="pp-phase">
               <div className="str-dept-head">
                 <button type="button" className="str-toggle" aria-expanded={isOpen} onClick={() => toggle(p.key)}>
                   <Icon name="chevron" size={14} className={'str-chevron' + (isOpen ? ' open' : '')} />
@@ -164,6 +185,7 @@ export default function ProjectPhases() {
                     </table>
                   </div>)}
             </Card>
+            </div>
           );
         })}
         {rows.length === 0 && <p className="muted">{t('pp_empty')}</p>}
