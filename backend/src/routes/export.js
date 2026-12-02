@@ -274,6 +274,14 @@ const REPORTS = {
         kv('k_reports_done', c.reports_done), kv('k_reports_pct', c.reports_pct, 'pct'),
         kv('k_pending_edits', d.pending.edits), kv('k_pending_imports', d.pending.imports),
         ...d.departments.map(x => kv(t('k_dept', { name: L.nm(x) }), x.pct, 'pct')),
+        // project phases roll-up (prj_view only): overall %, then each phase's completion and contribution
+        ...(d.project_phases ? [
+          kv('k_project_overall', d.project_phases.pct, 'pct'),
+          ...d.project_phases.phases.flatMap(ph => [
+            kv(t('k_phase_pct', { name: L.nm(ph) }), ph.effective_pct, 'pct'),
+            kv(t('k_phase_contrib', { name: L.nm(ph) }), ph.contribution, 'pct'),
+          ]),
+        ] : []),
       ];
       // one value column per type keeps numbers numeric and percentages formatted
       return { rows: rows.map(x => ({ k: x.k, v: x.pct ?? x.number ?? x.text ?? null, type: x.pct !== undefined ? 'pct' : x.number !== undefined ? 'number' : 'text' })),
