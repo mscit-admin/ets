@@ -197,11 +197,16 @@ export async function applicationData(user, id) {
 // ---- weights & calculation parameters ----
 export async function weightsData(user) {
   const v = await loadVisible(user);
+  // project phase weights are a project-wide model edited here only by a full-scope `wgt` user. Expose the phases with
+  // their effective pct, per-item split weight and contribution so the screen can show the impact of each weight.
+  const canPhaseWeights = hasPerm(user, 'wgt') && !!user.fullScope;
   return {
     departments: v.departments,
     applications: v.apps.map(a => ({ id: a.id, department_id: a.department_id, name_ar: a.name_ar, name_en: a.name_en,
       weight: a.weight, default_weight: a.default_weight, fnWeight: v.calc.applications.find(x => x.id === a.id).fnWeight })),
     settings: calcSettings(v.settings),
+    ...(canPhaseWeights ? { project_phases: projectProgress(v.settings['project.phases'] || [], v.calc.total.pct) } : {}),
+    can: { phase_weights: canPhaseWeights },
   };
 }
 

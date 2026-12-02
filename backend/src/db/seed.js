@@ -63,37 +63,39 @@ export const DEFAULT_SETTINGS = {
   'app.copyright_en': '© All rights reserved',
   'app.default_language': 'ar',
   'approval.edits_need_lead': true,    // data-entry edits wait for the department team lead
-  // project phases (manual weighted model, services/project-phases.js): the delivery phases of the project. A phase is
-  // broken into sub-items (each with its own weight and completion %); the phase weight is the SUM of its items'
-  // weights and its completion is their weighted average. One phase (`dev`) is `auto`, taking its completion LIVE from
-  // the system functions completion (total.pct). Shown on the dashboard's project chart; the structure is edited at
-  // Settings → «مراحل المشروع» and the per-item completion at the /phases screen. Fresh installs start at 0%.
+  // project phases (manual weighted model, services/project-phases.js): the delivery phases of the project. Each phase
+  // carries its own ABSOLUTE weight (default weights sum to 100), independent of its sub-items; that weight is split
+  // equally across the phase's sub-items (which carry no weight), and the phase completion is the simple average of its
+  // sub-items' %. The phase weight is edited on the Weights screen («الأوزان», `wgt`). One phase (`dev`) is `auto`,
+  // taking its completion LIVE from the system functions completion (total.pct). Shown on the dashboard's project
+  // chart; the structure is edited at Settings → «مراحل المشروع» and the per-item completion at the /phases screen.
+  // Fresh installs start at 0%.
   'project.phases': [
-    { key: 'analysis', name_ar: 'التحليل والتصميم', name_en: 'Analysis & design', icon: 'planning', weight: 6, pct: 0, auto: false, items: [
-      { key: 'kickoff', name_ar: 'اجتماع إطلاق المشروع', name_en: 'Project kick-off', weight: 1, pct: 0 },
-      { key: 'teams', name_ar: 'تعيين نقطة الاتصال وفرق المشروع', name_en: 'Focal point & teams', weight: 1, pct: 0 },
-      { key: 'scope', name_ar: 'تأكيد النطاق والأهداف ومعايير النجاح', name_en: 'Scope & success criteria', weight: 1, pct: 0 },
-      { key: 'review', name_ar: 'مراجعة الإجراءات وتدفّق البيانات والتقارير', name_en: 'Processes & data flow review', weight: 1, pct: 0 },
-      { key: 'gaps', name_ar: 'تحديد الفجوات والتحسينات', name_en: 'Gaps & improvements', weight: 1, pct: 0 },
-      { key: 'workflow', name_ar: 'إعداد وثيقة سير العمل واعتمادها', name_en: 'Workflow document & approval', weight: 1, pct: 0 }] },
-    { key: 'infra', name_ar: 'التنصيب المبدئي للنظام', name_en: 'Initial system implementation', icon: 'server', weight: 4, pct: 0, auto: false, items: [
-      { key: 'host', name_ar: 'تجهيز بيئة الاستضافة', name_en: 'Hosting environment', weight: 1, pct: 0 },
-      { key: 'sql', name_ar: 'تنصيب وتهيئة قاعدة البيانات', name_en: 'Database install & setup', weight: 1, pct: 0 },
-      { key: 'install', name_ar: 'تنصيب تطبيق النظام', name_en: 'ERP application install', weight: 1, pct: 0 },
-      { key: 'readiness', name_ar: 'التحقق من الجاهزية التقنية', name_en: 'Technical readiness', weight: 1, pct: 0 }] },
-    { key: 'dev', name_ar: 'إعداد النظام والتطوير', name_en: 'System setup & development', icon: 'code', weight: 6, pct: 0, auto: true },
-    { key: 'pilot', name_ar: 'التشغيل التجريبي واعتماد مستندات الاستلام', name_en: 'Pilot & acceptance docs', icon: 'clipboard', weight: 3, pct: 0, auto: false, items: [
-      { key: 'txn', name_ar: 'تنفيذ المعاملات التجريبية', name_en: 'Run pilot transactions', weight: 1, pct: 0 },
-      { key: 'e2e', name_ar: 'التحقق من دورات العمل كاملةً', name_en: 'End-to-end workflow check', weight: 1, pct: 0 },
-      { key: 'issues', name_ar: 'معالجة مشكلات التشغيل التجريبي', name_en: 'Resolve pilot issues', weight: 1, pct: 0 }] },
-    { key: 'training', name_ar: 'التدريب', name_en: 'Training', icon: 'users', weight: 3, pct: 0, auto: false, items: [
-      { key: 'material', name_ar: 'إعداد المواد وتجهيز بيئة التدريب', name_en: 'Materials & training env.', weight: 1, pct: 0 },
-      { key: 'sessions', name_ar: 'تدريب المستخدمين حسب الأدوار', name_en: 'Role-based user training', weight: 1, pct: 0 },
-      { key: 'assess', name_ar: 'تقييم الأداء وإصدار تقرير الإتمام', name_en: 'Assessment & completion report', weight: 1, pct: 0 }] },
-    { key: 'golive', name_ar: 'التشغيل الفعلي', name_en: 'Go-live', icon: 'rocket', weight: 3, pct: 0, auto: false, items: [
-      { key: 'cutprep', name_ar: 'الجاهزية النهائية والتحقق من البيانات', name_en: 'Final readiness & data check', weight: 1, pct: 0 },
-      { key: 'cutover', name_ar: 'تنفيذ الانتقال وتفعيل الإنتاج', name_en: 'Cutover & production go-live', weight: 1, pct: 0 },
-      { key: 'closure', name_ar: 'المراجعة النهائية وتسليم المعرفة والإقفال', name_en: 'Review, handover & closure', weight: 1, pct: 0 }] },
+    { key: 'analysis', name_ar: 'التحليل والتصميم', name_en: 'Analysis & design', icon: 'planning', weight: 25, pct: 0, auto: false, items: [
+      { key: 'kickoff', name_ar: 'اجتماع إطلاق المشروع', name_en: 'Project kick-off', pct: 0 },
+      { key: 'teams', name_ar: 'تعيين نقطة الاتصال وفرق المشروع', name_en: 'Focal point & teams', pct: 0 },
+      { key: 'scope', name_ar: 'تأكيد النطاق والأهداف ومعايير النجاح', name_en: 'Scope & success criteria', pct: 0 },
+      { key: 'review', name_ar: 'مراجعة الإجراءات وتدفّق البيانات والتقارير', name_en: 'Processes & data flow review', pct: 0 },
+      { key: 'gaps', name_ar: 'تحديد الفجوات والتحسينات', name_en: 'Gaps & improvements', pct: 0 },
+      { key: 'workflow', name_ar: 'إعداد وثيقة سير العمل واعتمادها', name_en: 'Workflow document & approval', pct: 0 }] },
+    { key: 'infra', name_ar: 'التنصيب المبدئي للنظام', name_en: 'Initial system implementation', icon: 'server', weight: 5, pct: 0, auto: false, items: [
+      { key: 'host', name_ar: 'تجهيز بيئة الاستضافة', name_en: 'Hosting environment', pct: 0 },
+      { key: 'sql', name_ar: 'تنصيب وتهيئة قاعدة البيانات', name_en: 'Database install & setup', pct: 0 },
+      { key: 'install', name_ar: 'تنصيب تطبيق النظام', name_en: 'ERP application install', pct: 0 },
+      { key: 'readiness', name_ar: 'التحقق من الجاهزية التقنية', name_en: 'Technical readiness', pct: 0 }] },
+    { key: 'dev', name_ar: 'إعداد النظام والتطوير', name_en: 'System setup & development', icon: 'code', weight: 35, pct: 0, auto: true },
+    { key: 'pilot', name_ar: 'التشغيل التجريبي واعتماد مستندات الاستلام', name_en: 'Pilot & acceptance docs', icon: 'clipboard', weight: 18, pct: 0, auto: false, items: [
+      { key: 'txn', name_ar: 'تنفيذ المعاملات التجريبية', name_en: 'Run pilot transactions', pct: 0 },
+      { key: 'e2e', name_ar: 'التحقق من دورات العمل كاملةً', name_en: 'End-to-end workflow check', pct: 0 },
+      { key: 'issues', name_ar: 'معالجة مشكلات التشغيل التجريبي', name_en: 'Resolve pilot issues', pct: 0 }] },
+    { key: 'training', name_ar: 'التدريب', name_en: 'Training', icon: 'users', weight: 12, pct: 0, auto: false, items: [
+      { key: 'material', name_ar: 'إعداد المواد وتجهيز بيئة التدريب', name_en: 'Materials & training env.', pct: 0 },
+      { key: 'sessions', name_ar: 'تدريب المستخدمين حسب الأدوار', name_en: 'Role-based user training', pct: 0 },
+      { key: 'assess', name_ar: 'تقييم الأداء وإصدار تقرير الإتمام', name_en: 'Assessment & completion report', pct: 0 }] },
+    { key: 'golive', name_ar: 'التشغيل الفعلي', name_en: 'Go-live', icon: 'rocket', weight: 5, pct: 0, auto: false, items: [
+      { key: 'cutprep', name_ar: 'الجاهزية النهائية والتحقق من البيانات', name_en: 'Final readiness & data check', pct: 0 },
+      { key: 'cutover', name_ar: 'تنفيذ الانتقال وتفعيل الإنتاج', name_en: 'Cutover & production go-live', pct: 0 },
+      { key: 'closure', name_ar: 'المراجعة النهائية وتسليم المعرفة والإقفال', name_en: 'Review, handover & closure', pct: 0 }] },
   ],
   'app.logo_height': 28,               // logo height in the top bar (px)
   'app.login_logo_height': 64,         // logo height on the login screen (px)

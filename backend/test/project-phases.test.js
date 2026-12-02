@@ -65,23 +65,26 @@ test('validateProjectPhases rejects bad input', () => {
 // ---------------------------------------------------------------------------
 // sub-items: derived phase weight / weighted-average pct, validation, progress apply
 // ---------------------------------------------------------------------------
-import { applyPhaseProgress, phaseEffective } from '../src/services/project-phases.js';
+import { applyPhaseProgress, applyPhaseWeights, phaseEffective } from '../src/services/project-phases.js';
 
-test('a phase with items derives its weight (Σ) and weighted-average pct', () => {
+test('a phase carries its own weight (independent of item count) and averages its items', () => {
   const phases = validateProjectPhases([
-    { key: 'a', name_ar: 'أ', auto: false, items: [
-      { key: 'i1', name_ar: 'x', weight: 1, pct: 100 },
-      { key: 'i2', name_ar: 'y', weight: 2, pct: 40 }] },
-    { key: 'dev', name_ar: 'تطوير', auto: true, weight: 3 },
-    { key: 's', name_ar: 'بسيط', auto: false, weight: 1, pct: 50 },
+    { key: 'a', name_ar: 'أ', auto: false, weight: 25, items: [    // 25 split equally over 2 items, not 1+2
+      { key: 'i1', name_ar: 'x', pct: 100 },
+      { key: 'i2', name_ar: 'y', pct: 40 }] },
+    { key: 'dev', name_ar: 'تطوير', auto: true, weight: 35 },
+    { key: 's', name_ar: 'بسيط', auto: false, weight: 5, pct: 50 },
   ]);
-  assert.equal(phases[0].weight, 3);                           // 1 + 2
+  assert.equal(phases[0].weight, 25);                          // stored, NOT Σ of items
   assert.equal(phases[0].items.length, 2);
+  assert.equal(phases[0].items[0].weight, undefined);          // items carry no stored weight
   const r = projectProgress(phases, 80);
-  assert.ok(Math.abs(r.phases[0].effective_pct - 60) < 1e-9); // (1·100 + 2·40)/3
+  assert.ok(Math.abs(r.phases[0].effective_pct - 70) < 1e-9); // (100 + 40)/2 — simple average
   assert.equal(r.phases[1].effective_pct, 80);                // auto → system %
-  assert.equal(r.total_weight, 7);                            // 3 + 3 + 1
-  assert.ok(Math.abs(r.pct - (3 * 60 + 3 * 80 + 1 * 50) / 7) < 1e-9);
+  assert.equal(r.total_weight, 65);                           // 25 + 35 + 5
+  assert.ok(Math.abs(r.pct - (25 * 70 + 35 * 80 + 5 * 50) / 65) < 1e-9);
+  // each item's derived weight is the phase weight split equally (25/2 = 12.5)
+  assert.ok(Math.abs(r.phases[0].items[0].weight - 12.5) < 1e-9);
   // per-item contribution sums to the phase contribution
   const a = r.phases[0];
   assert.ok(Math.abs(a.items.reduce((s, it) => s + it.contribution, 0) - a.contribution) < 1e-9);
@@ -89,32 +92,52 @@ test('a phase with items derives its weight (Σ) and weighted-average pct', () =
 
 test('validateProjectPhases validates and rejects bad sub-items', () => {
   const reject = v => assert.throws(() => validateProjectPhases(v), e => e.status === 400 && e.code === 'invalid_value');
-  const withItems = items => [{ key: 'a', name_ar: 'أ', auto: false, items }];
-  // valid
-  assert.doesNotThrow(() => validateProjectPhases(withItems([{ key: 'i1', name_ar: 'x', weight: 1, pct: 50 }])));
-  reject(withItems([{ key: 'i1', name_ar: 'x', weight: 1, pct: 50 }, { key: 'i1', name_ar: 'y', weight: 1, pct: 0 }])); // dup item key
-  reject(withItems([{ key: 'Bad Key', name_ar: 'x', weight: 1, pct: 0 }]));   // item key not a slug
-  reject(withItems([{ key: 'i1', name_ar: '   ', weight: 1, pct: 0 }]));      // empty item name_ar
-  reject(withItems([{ key: 'i1', name_ar: 'x', weight: -1, pct: 0 }]));       // negative item weight
-  reject(withItems([{ key: 'i1', name_ar: 'x', weight: 1, pct: 150 }]));      // item pct out of range
-  reject([{ key: 'a', name_ar: 'أ', auto: true, weight: 1, items: [{ key: 'i', name_ar: 'x', weight: 1, pct: 0 }] }]); // auto may not have items
-  reject(withItems([{ key: 'i', name_ar: 'x', weight: 0, pct: 0 }]));         // Σ effective weight 0
+  const withItems = items => [{ key: 'a', name_ar: 'أ', auto: false, weight: 10, items }];
+  // valid — items need no weight; a stray weight on an item is simply ignored
+  assert.doesNotThrow(() => validateProjectPhases(withItems([{ key: 'i1', name_ar: 'x', pct: 50 }])));
+  assert.doesNotThrow(() => validateProjectPhases(withItems([{ key: 'i1', name_ar: 'x', weight: 99, pct: 50 }])));
+  reject(withItems([{ key: 'i1', name_ar: 'x', pct: 50 }, { key: 'i1', name_ar: 'y', pct: 0 }])); // dup item key
+  reject(withItems([{ key: 'Bad Key', name_ar: 'x', pct: 0 }]));              // item key not a slug
+  reject(withItems([{ key: 'i1', name_ar: '   ', pct: 0 }]));                 // empty item name_ar
+  reject(withItems([{ key: 'i1', name_ar: 'x', pct: 150 }]));                 // item pct out of range
+  reject([{ key: 'a', name_ar: 'أ', auto: false, items: [{ key: 'i1', name_ar: 'x', pct: 0 }] }]); // missing phase weight
+  reject([{ key: 'a', name_ar: 'أ', auto: true, weight: 1, items: [{ key: 'i', name_ar: 'x', pct: 0 }] }]); // auto may not have items
+  reject(withItems([{ key: 'i', name_ar: 'x', pct: 0 }]).map(p => ({ ...p, weight: 0 })));  // Σ weight 0
 });
 
 test('applyPhaseProgress changes only pct, never structure/weights/names', () => {
   const phases = validateProjectPhases([
-    { key: 'a', name_ar: 'أ', auto: false, items: [{ key: 'i1', name_ar: 'x', weight: 2, pct: 0 }] },
+    { key: 'a', name_ar: 'أ', auto: false, weight: 7, items: [{ key: 'i1', name_ar: 'x', pct: 0 }] },
     { key: 's', name_ar: 'بسيط', auto: false, weight: 1, pct: 0 },
     { key: 'dev', name_ar: 'ت', auto: true, weight: 1 },
   ]);
   const next = applyPhaseProgress(phases, { a: { items: { i1: 75 } }, s: { pct: 30 }, dev: { pct: 99 }, ghost: { pct: 10 } });
   assert.equal(next[0].items[0].pct, 75);
   assert.equal(next[0].items[0].name_ar, 'x');     // name kept
-  assert.equal(next[0].items[0].weight, 2);        // weight kept
+  assert.equal(next[0].weight, 7);                 // phase weight kept
   assert.equal(next[1].pct, 30);                   // simple phase pct updated
   assert.equal(next[2].pct, 0);                    // auto phase pct NOT changed by progress
   assert.throws(() => applyPhaseProgress(phases, { a: { items: { i1: 150 } } }), e => e.code === 'invalid_value'); // clamp
-  assert.equal(phaseEffective(next[0]).weight, 2); // helper sanity
+  assert.equal(phaseEffective(next[0]).weight, 7); // helper sanity — phase's own weight
+});
+
+test('applyPhaseWeights changes only the per-phase weight, never structure/pct/items', () => {
+  const phases = validateProjectPhases([
+    { key: 'a', name_ar: 'أ', auto: false, weight: 6, items: [{ key: 'i1', name_ar: 'x', pct: 40 }] },
+    { key: 's', name_ar: 'بسيط', auto: false, weight: 1, pct: 30 },
+    { key: 'dev', name_ar: 'ت', auto: true, weight: 2 },
+  ]);
+  const next = applyPhaseWeights(phases, { a: 25, dev: 35, ghost: 99 });
+  assert.equal(next[0].weight, 25);                // updated
+  assert.equal(next[2].weight, 35);                // auto phase weight updated too
+  assert.equal(next[1].weight, 1);                 // untouched (not in the map)
+  assert.equal(next[0].items[0].pct, 40);          // item pct preserved
+  assert.equal(next[1].pct, 30);                   // simple phase pct preserved
+  // re-validates cleanly and the new weights drive the roll-up
+  const r = projectProgress(validateProjectPhases(next), 50);
+  assert.equal(r.total_weight, 61);                // 25 + 1 + 35
+  assert.throws(() => applyPhaseWeights(phases, { a: -1 }), e => e.code === 'invalid_value');  // negative
+  assert.throws(() => applyPhaseWeights(phases, { a: 'x' }), e => e.code === 'invalid_value'); // non-numeric
 });
 
 // ---------------------------------------------------------------------------
@@ -252,9 +275,9 @@ test('F3: without erp_view the system-wheel figures are withheld, structure kept
 // HTTP: the project-phases data-entry screen (/phases) — prj_view to read, prj_edit to enter sub-item progress
 // ---------------------------------------------------------------------------
 const struct = () => ({ phases: [
-  { key: 'a', name_ar: 'أ', name_en: '', icon: '', auto: false, items: [
-    { key: 'i1', name_ar: 'x', name_en: '', weight: 1, pct: 0 },
-    { key: 'i2', name_ar: 'y', name_en: '', weight: 1, pct: 0 }] },
+  { key: 'a', name_ar: 'أ', name_en: '', icon: '', auto: false, weight: 10, items: [
+    { key: 'i1', name_ar: 'x', name_en: '', pct: 0 },
+    { key: 'i2', name_ar: 'y', name_en: '', pct: 0 }] },
   { key: 'dev', name_ar: 'ت', name_en: '', icon: '', auto: true, weight: 1, pct: 0 },
 ] });
 
@@ -279,9 +302,9 @@ test('PUT /tracker/phases/progress sets sub-item pct only (prj_edit), recomputes
   const a = r.data.phases.find(p => p.key === 'a');
   assert.equal(a.items.find(x => x.key === 'i1').pct, 100);
   assert.equal(a.items.find(x => x.key === 'i2').pct, 0);
-  assert.equal(a.effective_pct, 50);                       // (1·100 + 1·0)/2
-  assert.equal(a.items.find(x => x.key === 'i1').name_ar, 'x');   // names/weights untouched
-  assert.equal(a.weight, 2);
+  assert.equal(a.effective_pct, 50);                       // (100 + 0)/2 — simple average
+  assert.equal(a.items.find(x => x.key === 'i1').name_ar, 'x');   // names untouched
+  assert.equal(a.weight, 10);                              // phase weight is its own stored value
   // out-of-range pct is refused
   assert.equal((await root.put('/tracker/phases/progress', { progress: { a: { items: { i1: 150 } } } })).status, 400);
 });
@@ -298,4 +321,38 @@ test('prj_view without prj_edit may read /phases but not write progress', { skip
   } finally {
     await pool.query(`DELETE FROM user_permissions WHERE user_id=$1 AND permission='prj_view'`, [ids.obsu]);
   }
+});
+
+// ---------------------------------------------------------------------------
+// HTTP: project phase weights on the Weights screen — `wgt` + full scope sets a phase's absolute weight
+// ---------------------------------------------------------------------------
+test('PUT /tracker/phases/weights sets the per-phase weight only (wgt + full scope), items split it equally', { skip }, async () => {
+  const root = await as('root');
+  assert.equal((await root.put('/tracker/project-phases', struct())).status, 200);
+  // set phase weights; the item-ful phase keeps its 2 items, now worth 30 split equally (15 each)
+  const w = await root.put('/tracker/phases/weights', { weights: { a: 30, dev: 20 } });
+  assert.equal(w.status, 200);
+  const a = w.data.phases.find(p => p.key === 'a');
+  assert.equal(a.weight, 30);                              // absolute, independent of the 2 items
+  assert.equal(a.items.length, 2);
+  assert.ok(Math.abs(a.items[0].weight - 15) < 1e-9);      // 30 / 2
+  assert.equal(a.items[0].pct, 0);                         // progress untouched
+  assert.equal(w.data.total_weight, 50);                   // 30 + 20
+  // invalid weights are refused, structure preserved
+  assert.equal((await root.put('/tracker/phases/weights', { weights: { a: -5 } })).status, 400);
+  assert.equal((await root.put('/tracker/phases/weights', { weights: 'nope' })).status, 400);
+  // the Weights screen payload carries the phases for a full-scope wgt user
+  const wd = await root.get('/tracker/weights');
+  assert.equal(wd.status, 200);
+  assert.equal(wd.data.can.phase_weights, true);
+  assert.ok(wd.data.project_phases && wd.data.project_phases.phases.find(p => p.key === 'a').weight === 30);
+});
+
+test('phase weights need wgt: a reader without it is refused and sees no phases on the Weights screen', { skip }, async () => {
+  const obs = await as('obsu');     // obs role: no wgt, not full scope
+  assert.equal((await obs.put('/tracker/phases/weights', { weights: { a: 10 } })).status, 403);
+  const wd = await obs.get('/tracker/weights');
+  assert.equal(wd.status, 200);
+  assert.equal(wd.data.can.phase_weights, false);
+  assert.equal(wd.data.project_phases, undefined);         // withheld server-side
 });

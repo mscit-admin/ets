@@ -85,16 +85,16 @@ const newItemKey = existing => {
   return k;
 };
 
-// effective weight / pct of one phase row (same maths as backend services/project-phases.js phaseEffective).
+// effective weight / pct of one phase row (same maths as backend services/project-phases.js phaseEffective). The phase
+// weight is its own stored value; a phase with items takes the simple average of their pct (weight split equally).
 function phaseEff(p, systemPct) {
   if (p.auto) return { weight: num(p.weight), pct: +systemPct || 0 };
   const items = p.items || [];
   if (items.length) {
-    const w = items.reduce((a, it) => a + num(it.weight), 0);
-    const pct = w > 0 ? items.reduce((a, it) => a + num(it.weight) * num(it.pct), 0) / w : 0;
-    return { weight: w, pct };
+    const pct = items.reduce((a, it) => a + num(it.pct), 0) / items.length;
+    return { weight: num(p.weight), pct };
   }
-  return { weight: num(p.weight), pct: num(p.pct) };   // legacy simple phase: direct weight + pct
+  return { weight: num(p.weight), pct: num(p.pct) };   // simple phase: direct weight + pct
 }
 
 // Live preview of the project roll-up as the user edits the structure.
@@ -108,20 +108,21 @@ function preview(rows, systemPct) {
   return { totalW, pct: phases.reduce((a, p) => a + p.contribution, 0), phases };
 }
 
-// Dialog to add / edit a phase. Fields: Arabic & English name, icon, the auto link, and — only when auto — a weight.
-// For a non-auto phase with sub-items the weight is derived (shown as a note), so there is no weight field here.
+// Dialog to add / edit a phase. Fields: Arabic & English name, icon, the auto link, and the phase's total weight (for
+// every kind of phase now — it is an absolute value, split equally across any sub-items). The weight can also be
+// adjusted later on the Weights screen.
 function PhaseDialog({ phase, onClose, onSave }) {
   const { t } = useI18n();
   const editing = !!phase;
   const hasItems = !!(phase?.items && phase.items.length);
   const [f, setF] = useState(() => ({
     name_ar: phase?.name_ar || '', name_en: phase?.name_en || '', icon: phase?.icon || 'circle',
-    auto: !!phase?.auto, weight: phase?.weight != null ? String(phase.weight) : '8',
+    auto: !!phase?.auto, weight: phase?.weight != null ? String(phase.weight) : '10',
   }));
   const set = p => setF(x => ({ ...x, ...p }));
   const save = () => {
     onSave({ name_ar: f.name_ar.trim(), name_en: f.name_en.trim(), icon: f.icon || 'circle',
-      auto: f.auto, weight: f.auto ? num(f.weight) : (phase?.weight != null ? num(phase.weight) : 0) });
+      auto: f.auto, weight: num(f.weight) });
   };
   return (
     <Modal title={editing ? t('pp_edit_phase_title') : t('pp_add_phase_title')} onClose={onClose}
@@ -136,23 +137,21 @@ function PhaseDialog({ phase, onClose, onSave }) {
         <input type="checkbox" checked={f.auto} disabled={hasItems} onChange={e => set({ auto: e.target.checked })} />
         <span>{t('pp_auto_link_field')}</span>
       </label></Field>
-      {f.auto
-        ? <Field label={t('pp_auto_weight')}><input className="input" type="number" min={0} max={100000} step={1} value={f.weight} onChange={e => set({ weight: e.target.value })} /></Field>
-        : (hasItems && <p className="muted small">{t('pp_phase_derived_note')}</p>)}
+      <Field label={f.auto ? t('pp_auto_weight') : t('pp_phase_weight_field')}><input className="input" type="number" min={0} max={100000} step={1} value={f.weight} onChange={e => set({ weight: e.target.value })} /></Field>
+      {!f.auto && <p className="muted small">{t('pp_phase_weight_note')}</p>}
     </Modal>
   );
 }
 
-// Dialog to add / edit a sub-item. Fields: Arabic & English name and the item weight. The item's completion % is
-// entered on the data-entry screen, so it is never touched here (it is preserved on save).
+// Dialog to add / edit a sub-item. Fields: Arabic & English name only — the item carries no weight (the phase weight is
+// split equally across its items). The item's completion % is entered on the data-entry screen, so it is never touched
+// here (it is preserved on save).
 function ItemDialog({ item, onClose, onSave }) {
   const { t } = useI18n();
   const editing = !!item;
-  const [f, setF] = useState(() => ({
-    name_ar: item?.name_ar || '', name_en: item?.name_en || '', weight: item?.weight != null ? String(item.weight) : '1',
-  }));
+  const [f, setF] = useState(() => ({ name_ar: item?.name_ar || '', name_en: item?.name_en || '' }));
   const set = p => setF(x => ({ ...x, ...p }));
-  const save = () => onSave({ name_ar: f.name_ar.trim(), name_en: f.name_en.trim(), weight: num(f.weight) });
+  const save = () => onSave({ name_ar: f.name_ar.trim(), name_en: f.name_en.trim() });
   return (
     <Modal title={editing ? t('pp_edit_item_title') : t('pp_add_item_title')} onClose={onClose}
       footer={<>
@@ -161,7 +160,6 @@ function ItemDialog({ item, onClose, onSave }) {
       </>}>
       <Field label={t('pp_name_ar')}><input className="input" value={f.name_ar} onChange={e => set({ name_ar: e.target.value })} maxLength={200} /></Field>
       <Field label={t('pp_name_en')}><input className="input" value={f.name_en} onChange={e => set({ name_en: e.target.value })} maxLength={200} dir="ltr" /></Field>
-      <Field label={t('pp_weight')}><input className="input" type="number" min={0} max={100000} step={1} value={f.weight} onChange={e => set({ weight: e.target.value })} /></Field>
       <p className="muted small">{t('pp_item_weight_note')}</p>
     </Modal>
   );
@@ -193,7 +191,7 @@ export function ProjectPhasesSection() {
       setRows(data.phases.map(p => ({
         key: p.key, name_ar: p.name_ar, name_en: p.name_en || '', icon: p.icon || 'circle', auto: !!p.auto,
         weight: String(p.weight), pct: String(p.pct),
-        items: (p.items || []).map(it => ({ key: it.key, name_ar: it.name_ar, name_en: it.name_en || '', weight: String(it.weight), pct: it.pct })),
+        items: (p.items || []).map(it => ({ key: it.key, name_ar: it.name_ar, name_en: it.name_en || '', pct: it.pct })),
       })));
     }
   }, [data]);
@@ -238,10 +236,11 @@ export function ProjectPhasesSection() {
 
   const pv = preview(rows, systemPct);
   const nSub = rows.reduce((a, r) => a + (r.auto ? 0 : (r.items?.length || 0)), 0);
-  // client-side validation: a non-empty Arabic name per phase & sub-item, non-negative weights, ≤1 auto, Σ weight > 0
+  // client-side validation: a non-empty Arabic name per phase & sub-item, a non-negative weight per phase, ≤1 auto,
+  // Σ weight > 0. Items carry no weight now (the phase weight is split equally across them).
   const nameBad = rows.some(r => !String(r.name_ar).trim());
   const itemNameBad = rows.some(r => (r.items || []).some(it => !String(it.name_ar).trim()));
-  const weightBad = rows.some(r => (r.auto || !(r.items || []).length) ? !(num(r.weight) >= 0) : (r.items || []).some(it => !(num(it.weight) >= 0)));
+  const weightBad = rows.some(r => !(num(r.weight) >= 0));
   const autoBad = rows.filter(r => r.auto).length > 1;
   const sumZero = pv.totalW <= 0;
   const invalid = !rows.length || nameBad || itemNameBad || weightBad || autoBad || sumZero;
@@ -251,11 +250,11 @@ export function ProjectPhasesSection() {
   const save = async () => {
     setBusy(true); setErr(null);
     const phases = rows.map(r => {
-      const base = { key: r.key, name_ar: String(r.name_ar).trim(), name_en: String(r.name_en || '').trim(), icon: r.icon || '', auto: !!r.auto };
-      if (r.auto) return { ...base, weight: num(r.weight), pct: 0, items: [] };
-      const items = (r.items || []).map(it => ({ key: it.key, name_ar: String(it.name_ar).trim(), name_en: String(it.name_en || '').trim(), weight: num(it.weight), pct: num(it.pct) }));
-      if (items.length) return { ...base, weight: items.reduce((a, it) => a + it.weight, 0), pct: 0, items };
-      return { ...base, weight: num(r.weight), pct: num(r.pct), items: [] };   // legacy simple phase: keep direct weight + pct
+      const base = { key: r.key, name_ar: String(r.name_ar).trim(), name_en: String(r.name_en || '').trim(), icon: r.icon || '', auto: !!r.auto, weight: num(r.weight) };
+      if (r.auto) return { ...base, pct: 0, items: [] };
+      const items = (r.items || []).map(it => ({ key: it.key, name_ar: String(it.name_ar).trim(), name_en: String(it.name_en || '').trim(), pct: num(it.pct) }));
+      if (items.length) return { ...base, pct: 0, items };   // phase keeps its own weight; items split it equally
+      return { ...base, pct: num(r.pct), items: [] };          // simple phase: direct weight + pct
     });
     try { await api.put('/tracker/project-phases', { phases }); toast(t('saved')); dirty.current = false; reload(); }
     catch (e) { setErr(e); }
@@ -288,6 +287,7 @@ export function ProjectPhasesSection() {
             const W = p.eff.weight, pct = p.eff.pct;
             const tone = pctTone(pct);
             const items = p.items || [];
+            const itemEach = items.length ? W / items.length : 0;   // phase weight split equally across items
             return (
               <div className="str-dept" key={p.key}>
                 <div className="str-dept-head">
@@ -297,7 +297,7 @@ export function ProjectPhasesSection() {
                     <span className="str-names">
                       <b>{nm(p)}
                         {p.auto && <span className="chip" style={{ background: 'var(--amber-bg)', color: 'var(--amber-text)' }}>{t('pp_auto_chip')}</span>}
-                        <span className="chip">{t('pp_weight')} {pc(W)}{!p.auto && items.length ? ' = Σ' : ''}</span>
+                        <span className="chip">{t('pp_weight')} {pc(W)}</span>
                         <span className="chip" style={{ background: tone.bg, color: tone.text }}>{pc(pct)}%</span>
                         <span className="chip" style={{ background: 'var(--green-bg)', color: 'var(--green-text)' }}>{t('pp_contribution')} {pc(p.contribution)}%</span>
                       </b>
@@ -319,7 +319,7 @@ export function ProjectPhasesSection() {
                           <span className="str-app-icon"><Icon name="item_function" size={16} /></span>
                           <span className="str-app-names">
                             <b>{nm(it)}</b>
-                            <span className="muted small">{it.name_en}{it.name_en ? ' · ' : ''}{t('pp_weight')} {(+it.weight || 0).toString()} · {t('pp_item_pct_readonly')} <b style={{ color: pctTone(it.pct).text }}>{pc(it.pct)}%</b> <span className="muted">{t('pp_from_entry_screen')}</span></span>
+                            <span className="muted small">{it.name_en}{it.name_en ? ' · ' : ''}{t('pp_weight')} {pc(itemEach)} · {t('pp_item_pct_readonly')} <b style={{ color: pctTone(it.pct).text }}>{pc(it.pct)}%</b> <span className="muted">{t('pp_from_entry_screen')}</span></span>
                           </span>
                           <span className="str-actions">
                             <button className="btn-icon btn-xs" title={t('edit')} aria-label={t('edit')} onClick={() => setDialog({ type: 'item', pi, ii, item: it })}><Icon name="edit" size={14} /></button>
