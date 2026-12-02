@@ -3937,8 +3937,8 @@ was built in one commit (`8119253`).
 
 <!-- No git tags exist yet, so the links compare the commit that completed each release. Once tags are created
      (v1.7.0 …), replace the hashes with the tags. -->
-[Unreleased]: https://github.com/mscit-admin/ets/compare/RELHASH...HEAD
-[1.12.80]: https://github.com/mscit-admin/ets/compare/cc2bfce...RELHASH
+[Unreleased]: https://github.com/mscit-admin/ets/compare/da9d320...HEAD
+[1.12.80]: https://github.com/mscit-admin/ets/compare/cc2bfce...da9d320
 [1.12.79]: https://github.com/mscit-admin/ets/compare/34cf446...cc2bfce
 [1.12.78]: https://github.com/mscit-admin/ets/compare/128665d...34cf446
 [1.12.77]: https://github.com/mscit-admin/ets/compare/1f6a7b8...128665d
