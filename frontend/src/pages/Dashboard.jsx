@@ -114,7 +114,7 @@ export default function Dashboard() {
                   {project.phases.map(ph => {
                     const eff = ph.effective_pct, tone = phTone(eff);
                     return (
-                      <div key={ph.key} className={'erp-ph' + (ph.auto ? ' auto' : '')}>
+                      <Link key={ph.key} to={'/phases#phase-' + encodeURIComponent(ph.key)} className={'erp-ph erp-ph-link' + (ph.auto ? ' auto' : '')}>
                         <div className="erp-ph-name">
                           <b><Icon name={ph.icon || 'circle'} size={14} className="erp-ph-icon" /><span className="erp-ph-nm">{nm(ph)}</span>{ph.auto && <span className="erp-ph-auto">{t('proj_auto_note')}</span>}</b>
                           <span className="erp-ph-contrib">{t('proj_contribution', { pct: pc(ph.contribution) })}</span>
@@ -122,7 +122,7 @@ export default function Dashboard() {
                         <div className="erp-ph-w">{fmtW(ph.weight)}/{fmtW(project.total_weight)}</div>
                         <div className="erp-ph-bar" aria-hidden="true"><i style={{ width: Math.min(100, eff) + '%', background: tone.stroke }} /></div>
                         <b className="num erp-ph-pct" style={{ color: tone.text }}>{pc(eff)}%</b>
-                      </div>
+                      </Link>
                     );
                   })}
                   <div className="erp-ph-total">
