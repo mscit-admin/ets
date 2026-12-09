@@ -23,6 +23,7 @@ const USERS = [
   ['member_hr', 'member', [['department', 'hr']]],
   ['lead_noexp', 'lead', [['department', 'hr']], [['exp', false]]],
   ['pmusr', 'pm', [], [['usr', true]]],
+  ['exp_noprj', 'member', [], [['exp', true], ['prj_view', false]]],   // may export, but not the project-phases screen
 ];
 
 before(async () => {
@@ -71,6 +72,7 @@ function client() {
     return { status: res.status, data, headers: res.headers };
   };
   return { get: p => call('GET', p), post: (p, b = {}) => call('POST', p, b), patch: (p, b) => call('PATCH', p, b),
+    put: (p, b = {}) => call('PUT', p, b),
     login: u => call('POST', '/auth/login', { username: u, password: PW }) };
 }
 const as = async u => { const c = client(); const r = await c.login(u); assert.equal(r.data.stage, 'done', u); return c; };
@@ -250,6 +252,33 @@ test('xlsx files: valid workbook, RTL in Arabic, headers, percentages, title row
   const ps = await sheet((await root.get('/export/project_status.xlsx?lang=en')).data);
   assert.equal(ps.rows[0][0], 'Overall project progress');
   assert.equal(ps.ws.getCell(5, 2).numFmt, '0.0%');
+});
+
+test('project_phases export: prj_view only; one row per sub-item plus a total row', { skip }, async () => {
+  const root = await as('root');
+  const { EXPORT_REPORTS } = await import('../src/routes/export.js');
+  assert.ok(EXPORT_REPORTS.includes('project_phases'));
+  // a structure with an item-ful phase, an auto phase and a legacy simple phase
+  assert.equal((await root.put('/tracker/project-phases', { phases: [
+    { key: 'ana', name_ar: 'تحليل', name_en: 'Analysis', icon: '', auto: false, weight: 60, items: [
+      { key: 'i1', name_ar: 'أ', name_en: '', pct: 100 }, { key: 'i2', name_ar: 'ب', name_en: '', pct: 40 }] },
+    { key: 'dev', name_ar: 'تطوير', name_en: 'Dev', icon: '', auto: true, weight: 40, pct: 0 },
+  ] })).status, 200);
+  const s = await sheet((await root.get('/export/project_phases.xlsx?lang=en')).data);
+  assert.deepEqual(s.header, ['Phase', 'Phase total weight', 'Phase completion', 'Phase contribution', 'Sub-item', 'Item weight', 'Item completion']);
+  // two sub-item rows for the analysis phase + one auto-phase row + the total row
+  assert.equal(s.rows.length, 4);
+  assert.equal(s.rows[0][0], 'Analysis');
+  assert.equal(s.rows[0][4], 'أ');
+  assert.equal(s.rows[0][6], 1);                        // 100% as an Excel fraction
+  assert.equal(s.rows[2][4], 'Auto (linked to system)');   // the auto phase row
+  const total = s.rows[s.rows.length - 1];
+  assert.equal(total[0], 'Whole project');
+  assert.equal(typeof total[1], 'number');             // total weight is numeric
+  assert.equal(s.ws.getCell(5, 3).numFmt, '0.0%');     // phase completion formatted as a percentage
+  // a reader with exp but without prj_view may not export this screen
+  const noprj = await as('exp_noprj');
+  assert.equal((await noprj.get('/export/project_phases.xlsx')).status, 403);
 });
 
 test('xlsx exports neutralise formulas and never write formula cells (ETS-SEC-059)', { skip }, async () => {

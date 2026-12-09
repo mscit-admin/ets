@@ -30,7 +30,23 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
-## [1.12.81] — 2026-12-02 — Project-phases history: trend, pace & forecast on the status screen / الاتجاه التاريخي لمراحل المشروع: المنحنى والسرعة والتوقّع
+## [1.12.82] — 2026-12-09 — Excel export for the Project Phases screen / تصدير Excel لشاشة مراحل المشروع
+
+### Added
+
+- **Frontend/Backend**: the **Project Phases** screen (`/phases`) gains an **«تصدير Excel»** button, following the
+  same pattern as the other screens. New export report **`project_phases`** (`GET /api/export/project_phases.xlsx`):
+  one row per **sub-item** (the phase columns — name, total weight, completion %, contribution — repeated, as the
+  weights export repeats the department), each item-less phase (auto / legacy simple) as a single row, and a final
+  **whole-project total** row. Columns: Phase, Phase total weight, Phase completion, Phase contribution, Sub-item,
+  Item weight, Item completion.
+- Gated by **`prj_view`** (the same permission the screen itself needs) in addition to the global `exp` export
+  permission; a reader with `exp` but without `prj_view` is refused (403). The export is scope-limited and writes the
+  usual strict audit row, like every other export.
+
+### Upgrade notes
+
+- **No database change and no migration.** Frontend + backend only; **backward-compatible and revertible.**
 
 ### Added
 
@@ -3963,7 +3979,8 @@ was built in one commit (`8119253`).
 
 <!-- No git tags exist yet, so the links compare the commit that completed each release. Once tags are created
      (v1.7.0 …), replace the hashes with the tags. -->
-[Unreleased]: https://github.com/mscit-admin/ets/compare/e057d06...HEAD
+[Unreleased]: https://github.com/mscit-admin/ets/compare/RELHASH...HEAD
+[1.12.82]: https://github.com/mscit-admin/ets/compare/e057d06...RELHASH
 [1.12.81]: https://github.com/mscit-admin/ets/compare/da9d320...e057d06
 [1.12.80]: https://github.com/mscit-admin/ets/compare/cc2bfce...da9d320
 [1.12.79]: https://github.com/mscit-admin/ets/compare/34cf446...cc2bfce

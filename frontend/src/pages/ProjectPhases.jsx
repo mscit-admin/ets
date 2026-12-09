@@ -9,6 +9,7 @@ import { api } from '../lib/api.js';
 import { pc, pctTone } from '../lib/format.js';
 import { Alert, Card, ErrorBox, Loading, NumberCard, PageHeader, Pct, ProgressBar, toast, useLoad } from '../components/ui.jsx';
 import { Icon } from '../components/Icon.jsx';
+import { ExportButton } from '../components/ExportButton.jsx';
 import { useLiveUpdates } from '../lib/live.js';
 
 const num = v => Math.max(0, Math.min(100, +v || 0));
@@ -108,7 +109,9 @@ export default function ProjectPhases() {
 
   return (
     <div>
-      <PageHeader title={t('nav_phases')} sub={t('phases_sub')} icon="flag" help="hb_page_phases" helpTitle="nav_phases" />
+      <PageHeader title={t('nav_phases')} sub={t('phases_sub')} icon="flag" help="hb_page_phases" helpTitle="nav_phases">
+        <ExportButton report="project_phases" />
+      </PageHeader>
 
       {saveErr && <ErrorBox error={saveErr} />}
       <Alert kind="blue">{t('phases_hint')}</Alert>

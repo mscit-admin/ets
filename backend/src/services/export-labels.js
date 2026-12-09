@@ -5,7 +5,7 @@ const ar = {
   r_summary: 'لوحة المتابعة', r_project_status: 'حالة المشروع', r_department: 'الإدارة', r_functions: 'وظائف التطبيق',
   r_weights: 'توزيع الأوزان', r_reports: 'التقارير', r_schedule: 'منحنى الإنجاز التراكمي', r_approvals: 'طلبات التعديل',
   r_imports: 'دفعات الاستيراد', r_import_detail: 'تفاصيل دفعة استيراد', r_users: 'المستخدمون', r_log: 'سجل',
-  r_function_changes: 'تعديلات بنود الوظائف', r_functions_all: 'وظائف كل التطبيقات',
+  r_function_changes: 'تعديلات بنود الوظائف', r_functions_all: 'وظائف كل التطبيقات', r_project_phases: 'مراحل المشروع',
   exported_by: 'صدّره', filters: 'عوامل التصفية', all: 'الكل',
   // consolidated function / report item changes
   chg_when: 'وقت التعديل', chg_source: 'مصدر التعديل', chg_by: 'نفّذه', chg_ref: 'المرجع',
@@ -61,6 +61,9 @@ const ar = {
   k_dept: 'إنجاز الإدارة: {name}',
   k_project_overall: 'الإنجاز الكلي لمراحل المشروع', k_phase_pct: 'مرحلة: {name} — الإنجاز', k_phase_contrib: 'مرحلة: {name} — المساهمة',
   k_phase_pace: 'سرعة إنجاز المراحل (شهرياً)', k_phase_forecast: 'التوقّع للاكتمال (أيام)',
+  // project-phases screen export (/phases)
+  ep_phase: 'المرحلة', ep_phase_weight: 'الوزن الكلي للمرحلة', ep_phase_pct: 'نسبة إنجاز المرحلة', ep_phase_contrib: 'مساهمة المرحلة',
+  ep_item: 'البند الفرعي', ep_item_weight: 'وزن البند', ep_item_pct: 'نسبة إنجاز البند', ep_auto: 'تلقائي (مرتبط بالنظام)',
   // filters
   pass_conflict: 'تعارض الحالة والنسبة (نجح والنسبة أقل من 100%)',
   f_q: 'بحث', f_source: 'المصدر', f_test: 'حالة الاختبار', f_show_off: 'إظهار غير المفعّلة', f_show_removed: 'إظهار المُزالة',
@@ -83,7 +86,7 @@ const en = {
   r_summary: 'Dashboard', r_project_status: 'Project status', r_department: 'Department', r_functions: 'Application functions',
   r_weights: 'Weight distribution', r_reports: 'Reports', r_schedule: 'Cumulative progress curve', r_approvals: 'Edit requests',
   r_imports: 'Import batches', r_import_detail: 'Import batch details', r_users: 'Users', r_log: 'Log',
-  r_function_changes: 'Item changes', r_functions_all: "All applications' functions",
+  r_function_changes: 'Item changes', r_functions_all: "All applications' functions", r_project_phases: 'Project phases',
   exported_by: 'Exported by', filters: 'Filters', all: 'All',
   chg_when: 'Changed at', chg_source: 'Change source', chg_by: 'Changed by', chg_ref: 'Reference',
   chg_src_direct: 'Direct edit', chg_src_approval: 'Approved edit request', chg_src_import: 'Applied import',
@@ -135,6 +138,9 @@ const en = {
   k_dept: 'Department progress: {name}',
   k_project_overall: 'Overall project-phases progress', k_phase_pct: 'Phase: {name} — completion', k_phase_contrib: 'Phase: {name} — contribution',
   k_phase_pace: 'Phase progress pace (monthly)', k_phase_forecast: 'Forecast to complete (days)',
+  // project-phases screen export (/phases)
+  ep_phase: 'Phase', ep_phase_weight: 'Phase total weight', ep_phase_pct: 'Phase completion', ep_phase_contrib: 'Phase contribution',
+  ep_item: 'Sub-item', ep_item_weight: 'Item weight', ep_item_pct: 'Item completion', ep_auto: 'Auto (linked to system)',
   pass_conflict: 'Status / progress conflict (passed below 100%)',
   f_q: 'Search', f_source: 'Source', f_test: 'Test status', f_show_off: 'Show disabled', f_show_removed: 'Show removed',
   f_status: 'Status', f_mine: 'My requests', f_dept: 'Department', f_type: 'Log', f_from: 'From', f_to: 'To', f_user_id: 'User',
