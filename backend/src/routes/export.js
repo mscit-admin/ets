@@ -16,7 +16,7 @@ import { buildWorkbook, contentDisposition, XLSX_TYPE } from '../services/xlsx.j
 import { labels } from '../services/export-labels.js';
 import { passConflict } from '../services/passRule.js';
 import { notFound, own, str, isDate } from '../utils/http.js';
-import { summaryData, projectStatusData, departmentData, applicationData, weightsData, reportsData, scheduleData }
+import { summaryData, projectStatusData, departmentData, applicationData, weightsData, reportsData, scheduleData, projectPhasesData }
   from '../services/tracker-data.js';
 import { addPeriods } from '../services/schedule.js';
 import { listRequests, RQ_FILTERS } from './approvals.js';
@@ -288,6 +288,31 @@ const REPORTS = {
       // one value column per type keeps numbers numeric and percentages formatted
       return { rows: rows.map(x => ({ k: x.k, v: x.pct ?? x.number ?? x.text ?? null, type: x.pct !== undefined ? 'pct' : x.number !== undefined ? 'number' : 'text' })),
         columns: [['k', 'indicator'], ['v', 'value', 'mixed']] };
+    },
+  },
+
+  // Project-phases data-entry screen (/phases): one row per sub-item (the phase columns repeated, as the weights
+  // export repeats the department), each item-less phase (auto / simple) as a single row, then an overall-total row.
+  // Gated by prj_view — the same permission the screen itself needs.
+  project_phases: {
+    guard: [requirePerm('prj_view')],
+    async build(req, L) {
+      const { t, nm } = L;
+      const d = await projectPhasesData(req.user);
+      const rows = [];
+      for (const ph of d.phases) {
+        const base = { phase: nm(ph), pw: +ph.weight || 0, ppct: ph.effective_pct, pcontrib: ph.contribution };
+        const items = Array.isArray(ph.items) ? ph.items : [];
+        if (items.length) {
+          for (const it of items) rows.push({ ...base, item: nm(it), iw: it.weight, ipct: +it.pct || 0 });
+        } else {
+          // auto phase (linked to the system %) or a legacy simple phase: the phase row carries its own figure
+          rows.push({ ...base, item: ph.auto ? t('ep_auto') : '—', iw: ph.effective_weight, ipct: ph.effective_pct });
+        }
+      }
+      rows.push({ phase: t('total'), pw: d.total_weight, ppct: d.pct, pcontrib: d.pct, item: '', iw: null, ipct: null });
+      return { rows, columns: [['phase', 'ep_phase'], ['pw', 'ep_phase_weight', 'number'], ['ppct', 'ep_phase_pct', 'pct'],
+        ['pcontrib', 'ep_phase_contrib', 'pct'], ['item', 'ep_item'], ['iw', 'ep_item_weight', 'number'], ['ipct', 'ep_item_pct', 'pct']] };
     },
   },
 
